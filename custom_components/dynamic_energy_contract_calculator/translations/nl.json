@@ -25,7 +25,7 @@
         "title": "Dynamische Energiecontract Calculator",
         "description": "Configureer prijsinstellingen en laad leverancier presets. Energiebronnen worden als sub-items toegevoegd na de setup.",
         "data": {
-          "action": "Kies optie: Preset Laden, Prijsinstellingen, of Voltooien"
+          "action": "Kies optie: Preset Laden, Prijsinstellingen, Thuisbatterij, of Voltooien"
         }
       },
       "load_preset": {
@@ -69,7 +69,26 @@
           "contract_start_date": "Contract startdatum",
           "reset_on_contract_anniversary": "Alle meters resetten op contract verjaardag"
         }
+      },
+      "home_battery": {
+        "title": "Thuisbatterij: correctie energiebelasting",
+        "description": "Vanaf 1 januari 2027 mag een leverancier netstroom die je alleen opslaat in een thuisbatterij en weer teruglevert buiten de energiebelasting laten. Deze optie schat dat bedrag. De optie staat standaard uit en de uitkomst is alleen een schatting.\n\nMeedoen is vrijwillig voor leveranciers en je leverancier bepaalt wat je krijgt. Vraag je leverancier of hij meedoet en of je batterij in aanmerking komt: aansturing door een derde partij kan dat uitsluiten.\n\nDe elektriciteitsbronnen van deze integratie moeten de meters van je netaansluiting zijn. Kies je meerdere batterijen, voeg dan geen sensor toe die het totaal van de andere is.",
+        "data": {
+          "enabled": "Schat de correctie energiebelasting voor opslag",
+          "start_date": "Startdatum (1 januari 2027 of later)",
+          "charge_sensors": "Energie de batterij in (cumulatief)",
+          "discharge_sensors": "Energie de batterij uit (cumulatief)",
+          "efficiency": "Energie die er weer uitkomt, in % (aanname)",
+          "capacity": "Bruikbare capaciteit van alle batterijen in kWh (0 = onbekend)",
+          "include_vat": "Btw meerekenen in de correctie (aanname)",
+          "include_in_total": "Trek de schatting af van de netto energiekosten"
+        }
       }
+    },
+    "error": {
+      "start_too_early": "De correctie bestaat niet vóór 1 januari 2027.",
+      "battery_sensor_missing": "Kies minstens één sensor.",
+      "sensor_used_twice": "Deze sensor is al in gebruik als netmeter of als de andere batterijsensor."
     }
   },
   "options": {
@@ -78,7 +97,7 @@
         "title": "Dynamische Energiecontract Calculator",
         "description": "Wijzig prijsinstellingen en leverancier presets. Energiebronnen worden beheerd als sub-items.",
         "data": {
-          "action": "Kies optie: Preset Laden, Prijsinstellingen, of Voltooien"
+          "action": "Kies optie: Preset Laden, Prijsinstellingen, Thuisbatterij, of Voltooien"
         }
       },
       "load_preset": {
@@ -122,7 +141,26 @@
           "contract_start_date": "Contract startdatum",
           "reset_on_contract_anniversary": "Alle meters resetten op contract verjaardag"
         }
+      },
+      "home_battery": {
+        "title": "Thuisbatterij: correctie energiebelasting",
+        "description": "Vanaf 1 januari 2027 mag een leverancier netstroom die je alleen opslaat in een thuisbatterij en weer teruglevert buiten de energiebelasting laten. Deze optie schat dat bedrag. De optie staat standaard uit en de uitkomst is alleen een schatting.\n\nMeedoen is vrijwillig voor leveranciers en je leverancier bepaalt wat je krijgt. Vraag je leverancier of hij meedoet en of je batterij in aanmerking komt: aansturing door een derde partij kan dat uitsluiten.\n\nDe elektriciteitsbronnen van deze integratie moeten de meters van je netaansluiting zijn. Kies je meerdere batterijen, voeg dan geen sensor toe die het totaal van de andere is.",
+        "data": {
+          "enabled": "Schat de correctie energiebelasting voor opslag",
+          "start_date": "Startdatum (1 januari 2027 of later)",
+          "charge_sensors": "Energie de batterij in (cumulatief)",
+          "discharge_sensors": "Energie de batterij uit (cumulatief)",
+          "efficiency": "Energie die er weer uitkomt, in % (aanname)",
+          "capacity": "Bruikbare capaciteit van alle batterijen in kWh (0 = onbekend)",
+          "include_vat": "Btw meerekenen in de correctie (aanname)",
+          "include_in_total": "Trek de schatting af van de netto energiekosten"
+        }
       }
+    },
+    "error": {
+      "start_too_early": "De correctie bestaat niet vóór 1 januari 2027.",
+      "battery_sensor_missing": "Kies minstens één sensor.",
+      "sensor_used_twice": "Deze sensor is al in gebruik als netmeter of als de andere batterijsensor."
     }
   },
   "config_subentries": {
@@ -250,6 +288,9 @@
       },
       "solar_bonus_total": {
         "name": "Zonnebonus (totaal)"
+      },
+      "storage_tax_correction": {
+        "name": "Correctie energiebelasting opslag (schatting)"
       }
     },
     "binary_sensor": {

@@ -17,6 +17,7 @@ CONF_SOURCES = "sources"
 CONF_PRICE_SENSOR = "price_sensor"
 CONF_PRICE_SENSOR_GAS = "price_sensor_gas"
 CONF_PRICE_SETTINGS = "price_settings"
+CONF_HOME_BATTERY = "home_battery"
 
 # Possible source types
 SOURCE_TYPE_CONSUMPTION = "Electricity consumption"
@@ -365,6 +366,25 @@ NETTING_STORAGE_KEY_PREFIX = f"{DOMAIN}_netting"
 
 SOLAR_BONUS_STORAGE_VERSION = 1
 SOLAR_BONUS_STORAGE_KEY_PREFIX = f"{DOMAIN}_solar_bonus"
+
+# First day on which energy that a home battery feeds back can be left out of
+# the energy tax: https://zoek.officielebekendmakingen.nl/stcrt-2026-41157.html
+STORAGE_TAX_START = date(2027, 1, 1)
+DEFAULT_HOME_BATTERY: dict[str, Any] = {
+    "enabled": False,
+    "start_date": STORAGE_TAX_START.isoformat(),
+    "charge_sensors": [],
+    "discharge_sensors": [],
+    # Assumptions: % of the charged energy that comes out again, and usable kWh
+    # (0 for unknown)
+    "efficiency": 85.0,
+    "capacity": 0.0,
+    "include_vat": True,
+    "include_in_total": False,
+}
+
+STORAGE_TAX_STORAGE_VERSION = 1
+STORAGE_TAX_STORAGE_KEY_PREFIX = f"{DOMAIN}_storage_tax"
 
 CONTRACT_STORAGE_VERSION = 1
 CONTRACT_STORAGE_KEY_PREFIX = f"{DOMAIN}_contract"

@@ -8,7 +8,7 @@ Home Assistant custom integration that calculates electricity and gas costs from
 
 ## Where to look (`custom_components/dynamic_energy_contract_calculator/`)
 - Booking of meter deltas: `entity.py`; the summary and price sensors only add up or display
-- `netting.py` and `solar_bonus.py` are trackers with their own storage, shared by the sensors of an entry
+- `netting.py`, `solar_bonus.py` and `storage_tax.py` are trackers with their own storage, shared by the sensors of an entry
 - `repairs.py` is Home Assistant's platform for fix flows; `repair.py` creates and clears the issues
 - `device_compat.py` hides device registry differences between Home Assistant releases
 
@@ -17,6 +17,7 @@ Home Assistant custom integration that calculates electricity and gas costs from
 - With netting, the cost sensor of a meter decides and hands the result to the profit and kWh sensors through the tracker, so entity order matters
 - Advance `_last_energy` only when the delta is booked; it is in the meter's own unit
 - The price sensors must show the same bonus the tracker books
+- The storage tax correction is an estimate: never add it to a production price, because solar energy would get it too and other integrations read that price
 - Unique IDs and storage keys are user data: changing them needs a migration
 
 ## New tariffs every year

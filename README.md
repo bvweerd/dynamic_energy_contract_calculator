@@ -16,7 +16,7 @@ A Home Assistant integration that calculates what your electricity and gas cost 
 ## Configuration
 
 1. Go to **Settings → Devices & services → Add integration** and choose **Dynamic Energy Contract Calculator**.
-2. Optionally load one or more [presets](#presets), then open **Price settings** to select your price sensors and check the tariffs. Choose **Finish**.
+2. Optionally load one or more [presets](#presets), then open **Price settings** to select your price sensors and check the tariffs. Choose **Finish**. With a home battery, see also [Storage tax correction](#storage-tax-correction-home-battery).
 3. On the integration page, add one or more **energy sources**: a type (electricity consumption, electricity production or gas) and its cumulative meter sensors.
 
 Everything can be changed later: tariffs through **Configure**, sources through the menu of each source.
@@ -71,6 +71,7 @@ The device `DECC: Summary Sensors` combines them:
 | Energy Contract Cost (Total) | Net energy cost plus fixed costs |
 | Current Consumption / Production / Gas Consumption Price | All-in price now, with `net_prices_today` and `net_prices_tomorrow` when the price sensor offers a forecast |
 | Solar Bonus (Total) | Bonus earned in this limit period |
+| Storage Tax Correction (Estimate) | Only if turned on: [estimate](#storage-tax-correction-home-battery) for a home battery |
 | Production / Delivery Price Positive, Solar Bonus Active | Binary sensors for automations |
 
 ## How it calculates
@@ -114,6 +115,36 @@ An extra percentage on energy fed in, while the price it applies to is positive.
 
 Not included: Zonneplan pays no bonus on feed-in from its own battery, and suppliers must pay at least 50% of the bare supply price until 2030.
 
+### Storage tax correction (home battery)
+
+From 1 January 2027 a supplier may leave grid energy that you only store in a home battery and feed back out of the energy tax ([policy decree, section 4.11](https://zoek.officielebekendmakingen.nl/stcrt-2026-41157.html)). Turn on **Home Battery** in the options to estimate that amount. It is off by default.
+
+> **This is an estimate, not an entitlement.** Suppliers take part voluntarily, may use another method and decide what you get. Ask whether yours takes part and whether your battery qualifies; control by a third party may exclude it.
+
+You need cumulative energy sensors for the battery's charge and discharge that update several times per quarter-hour, and the meters of your grid connection as energy sources. Per quarter-hour:
+
+```
+grid to battery = min(import, charge)       the rest of the charge is solar energy
+battery to grid = min(export, discharge)    the rest is used at home and stays taxed
+correction      = grid share of the energy to the grid × energy tax [× (1 + VAT)]
+```
+
+The decree leaves these points open, so they are assumptions:
+
+| Point | Assumption |
+| --- | --- |
+| Losses | Stay taxed. 85% of the charged energy comes out again (`efficiency`) |
+| Mixed content | Discharging takes grid and solar energy in proportion to what is in the battery |
+| Charging from grid and sun at once | Import goes to the battery first, which is favourable for you |
+| VAT | Included (`include_vat`) |
+| Content at the start | Unknown, so it earns nothing |
+
+- Set `capacity` if you know it. It keeps a wrong `efficiency` from leaving energy in the calculation that is no longer in the battery.
+- With several batteries, select the sensors of each one. Do not add a sensor that is the total of the others: that counts double.
+- Energy from an outage or restart that spans several quarter-hours earns nothing, so the estimate can be too low.
+- The correction is never part of a feed-in or production price. It is only subtracted from the net energy cost with `include_in_total`.
+- It never applies before 2027 or while netting applies. A yearly reset clears the total, not the battery content.
+
 ## Presets
 
 A preset only overwrites the settings it defines, so you can load several after each other. Load a 2027 preset from 1 January 2027. Check the result against your own contract; the values and sources are in [`const.py`](custom_components/dynamic_energy_contract_calculator/const.py).
@@ -132,7 +163,7 @@ A preset only overwrites the settings it defines, so you can load several after 
 
 | Action | Effect |
 | --- | --- |
-| `reset_all_meters` | Set all meters, the netting balance and the solar bonus to 0 |
+| `reset_all_meters` | Set all meters, the netting balance, the solar bonus and the storage tax correction to 0 |
 | `reset_selected_meters` | Set the given sensors to 0; netting is unchanged |
 | `set_meter_value` | Give one sensor a value |
 | `set_netting` | Turn netting on or off |

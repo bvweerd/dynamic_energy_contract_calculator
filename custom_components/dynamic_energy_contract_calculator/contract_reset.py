@@ -23,6 +23,7 @@ from .contract import (
 from .entity import BaseUtilitySensor
 from .netting import NettingTracker
 from .solar_bonus import SolarBonusTracker
+from .storage_tax import StorageTaxTracker
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,6 +53,7 @@ class ContractYearReset:
         price_settings: dict[str, Any],
         netting_tracker: NettingTracker | None,
         solar_bonus_tracker: SolarBonusTracker | None,
+        storage_tax_tracker: StorageTaxTracker | None = None,
     ) -> None:
         self._start: date | None = None
         if price_settings.get("reset_on_contract_anniversary"):
@@ -60,6 +62,7 @@ class ContractYearReset:
             )
         self._netting_tracker = netting_tracker
         self._solar_bonus_tracker = solar_bonus_tracker
+        self._storage_tax_tracker = storage_tax_tracker
         self._store: Store[dict[str, Any]] = Store(
             hass,
             CONTRACT_STORAGE_VERSION,
@@ -70,6 +73,8 @@ class ContractYearReset:
     async def _async_reset_trackers(self) -> None:
         if self._netting_tracker is not None:
             await self._netting_tracker.async_reset_all()
+        if self._storage_tax_tracker is not None:
+            self._storage_tax_tracker.async_set_total(0.0)
         # The solar bonus limit follows its own period. A calendar-year limit
         # must not restart on the contract anniversary, and a contract-year
         # limit already rolls over by itself; resetting it here keeps it in

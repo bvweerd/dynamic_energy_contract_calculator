@@ -19,6 +19,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.issue_registry import IssueSeverity
 
 from .const import (
+    CONF_HOME_BATTERY,
     CONF_PRICE_SENSOR,
     CONF_PRICE_SENSOR_GAS,
     CONF_PRICE_SETTINGS,
@@ -43,11 +44,13 @@ from .netting import NettingTracker, netting_in_force
 from .price_sensor import CurrentElectricityPriceSensor
 from .repair import async_clear_issue, async_report_issue
 from .solar_bonus import SolarBonusTracker, async_get_solar_bonus_tracker
+from .storage_tax import StorageTaxTracker
 from .summary_sensors import (
     DailyCostSensor,
     DailyElectricityCostSensor,
     DailyGasCostSensor,
     SolarBonusStatusSensor,
+    StorageTaxCorrectionSensor,
     TotalCostSensor,
     TotalEnergyCostSensor,
 )
@@ -166,8 +169,17 @@ async def async_setup_entry(
             hass, entry.entry_id, price_settings
         )
 
+    storage_tax_tracker = await _async_create_storage_tax_tracker(
+        hass, entry, price_settings
+    )
+
     contract_year = ContractYearReset(
-        hass, entry.entry_id, price_settings, netting_tracker, solar_bonus_tracker
+        hass,
+        entry.entry_id,
+        price_settings,
+        netting_tracker,
+        solar_bonus_tracker,
+        storage_tax_tracker,
     )
     missed_reset = await contract_year.async_catch_up()
 
@@ -303,6 +315,11 @@ async def async_setup_entry(
         device=device_info,
         source_sensors=source_sensors,
         netting_tracker=netting_tracker,
+        storage_tax_tracker=(
+            storage_tax_tracker
+            if storage_tax_tracker is not None and storage_tax_tracker.in_total
+            else None
+        ),
     )
 
     energy_cost = TotalEnergyCostSensor(
@@ -334,6 +351,15 @@ async def async_setup_entry(
                 unique_id=f"{DOMAIN}_solar_bonus_total",
                 device=device_info,
                 solar_bonus_tracker=solar_bonus_tracker,
+            )
+        )
+
+    if storage_tax_tracker is not None:
+        summary_entities.append(
+            StorageTaxCorrectionSensor(
+                unique_id=f"{DOMAIN}_storage_tax_correction",
+                device=device_info,
+                tracker=storage_tax_tracker,
             )
         )
 
@@ -393,6 +419,9 @@ async def async_setup_entry(
     }
     typed_entry.runtime_data.netting_tracker = netting_tracker
     typed_entry.runtime_data.solar_bonus_tracker = solar_bonus_tracker
+    typed_entry.runtime_data.storage_tax_tracker = storage_tax_tracker
+    if storage_tax_tracker is not None:
+        storage_tax_tracker.async_start()
 
     _async_update_year_issues(hass, price_settings)
 
@@ -413,6 +442,35 @@ async def async_setup_entry(
     entry.async_on_unload(
         async_track_time_change(hass, handle_midnight, hour=0, minute=0, second=0)
     )
+
+
+async def _async_create_storage_tax_tracker(
+    hass: HomeAssistant, entry: ConfigEntry, price_settings: dict[str, Any]
+) -> StorageTaxTracker | None:
+    """Create the tracker for the home battery, if the user turned it on."""
+    battery = entry.options.get(CONF_HOME_BATTERY, entry.data.get(CONF_HOME_BATTERY))
+    if not battery or not battery.get("enabled"):
+        return None
+    meters: dict[str, list[str]] = {
+        SOURCE_TYPE_CONSUMPTION: [],
+        SOURCE_TYPE_PRODUCTION: [],
+    }
+    for subentry in entry.subentries.values():
+        if subentry.subentry_type == SUBENTRY_TYPE_SOURCE:
+            source_type = subentry.data[CONF_SOURCE_TYPE]
+            meters.get(source_type, []).extend(subentry.data[CONF_SOURCES])
+    tracker = await StorageTaxTracker.async_create(
+        hass,
+        entry.entry_id,
+        battery,
+        price_settings,
+        meters[SOURCE_TYPE_CONSUMPTION],
+        meters[SOURCE_TYPE_PRODUCTION],
+    )
+    hass.data.setdefault(DOMAIN, {}).setdefault("storage_tax", {})[entry.entry_id] = (
+        tracker
+    )
+    return tracker
 
 
 @callback

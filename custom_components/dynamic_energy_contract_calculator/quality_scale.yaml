@@ -27,7 +27,7 @@ rules:
     status: done
     comment: |
       Per-entry runtime data is stored in entry.runtime_data (RuntimeData dataclass)
-      containing entities dict, netting_tracker and solar_bonus_tracker.
+      containing entities dict, netting_tracker, solar_bonus_tracker and storage_tax_tracker.
   test-before-configure: done
   test-before-setup:
     status: exempt

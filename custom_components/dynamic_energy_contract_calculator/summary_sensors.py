@@ -25,6 +25,7 @@ from .contract import (
 from .entity import BaseUtilitySensor, DynamicEnergySensor
 from .netting import NettingTracker, netting_in_force
 from .solar_bonus import SolarBonusTracker
+from .storage_tax import StorageTaxTracker
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -106,6 +107,58 @@ class SolarBonusStatusSensor(BaseUtilitySensor):
         }
 
 
+class StorageTaxCorrectionSensor(BaseUtilitySensor):
+    """Estimated energy tax correction for a home battery.
+
+    The tracker holds the value; resets and corrections go to the tracker.
+    """
+
+    # The tracker is reset with the contract year, also when this sensor is not
+    _resets_with_contract_year = False
+
+    def __init__(
+        self, unique_id: str, device: DeviceInfo, tracker: StorageTaxTracker
+    ) -> None:
+        super().__init__(
+            name=None,
+            unique_id=unique_id,
+            unit="€",
+            device_class=None,
+            icon="mdi:home-battery",
+            visible=True,
+            device=device,
+            translation_key="storage_tax_correction",
+        )
+        self._tracker = tracker
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        await self.async_update()
+        self.async_on_remove(self._tracker.async_add_listener(self._handle_update))
+
+    @callback
+    def _handle_update(self) -> None:
+        self.async_schedule_update_ha_state(True)
+
+    async def async_reset(self) -> None:
+        await self.async_set_value(0.0)
+
+    async def async_set_value(self, value: float) -> None:
+        self._tracker.async_set_total(value)
+        await super().async_set_value(value)
+
+    async def async_update(self) -> None:
+        self._attr_native_value = self._tracker.total_euro
+        self._attr_extra_state_attributes = {
+            "estimate": True,
+            "active": self._tracker.active,
+            "corrected_kwh": round(self._tracker.total_kwh, 3),
+            "battery_grid_kwh": round(self._tracker.grid_content, 3),
+            "battery_solar_kwh": round(self._tracker.solar_content, 3),
+            "included_in_total": self._tracker.in_total,
+        }
+
+
 class TotalCostSensor(NettingStatusMixin, BaseUtilitySensor):
     def __init__(
         self,
@@ -115,6 +168,7 @@ class TotalCostSensor(NettingStatusMixin, BaseUtilitySensor):
         device: DeviceInfo,
         source_sensors: list[DynamicEnergySensor],
         netting_tracker: NettingTracker | None = None,
+        storage_tax_tracker: StorageTaxTracker | None = None,
     ):
         super().__init__(
             name=None,
@@ -129,6 +183,8 @@ class TotalCostSensor(NettingStatusMixin, BaseUtilitySensor):
         self.hass = hass
         self._source_sensors = source_sensors
         self._netting_tracker = netting_tracker
+        # Only set when the user wants the estimate in this total
+        self._storage_tax_tracker = storage_tax_tracker
         self._update_netting_attributes()
 
     async def async_update(self) -> None:
@@ -146,6 +202,8 @@ class TotalCostSensor(NettingStatusMixin, BaseUtilitySensor):
                     profit_total += float(entity.native_value or 0.0)
                 except ValueError:
                     continue
+        if self._storage_tax_tracker is not None:
+            profit_total += self._storage_tax_tracker.total_euro
         _LOGGER.debug("Aggregated cost=%s profit=%s", cost_total, profit_total)
         self._attr_native_value = round(cost_total - profit_total, 8)
         self._update_netting_attributes()
@@ -161,9 +219,17 @@ class TotalCostSensor(NettingStatusMixin, BaseUtilitySensor):
                         self._handle_input_event,
                     )
                 )
+        if self._storage_tax_tracker is not None:
+            self.async_on_remove(
+                self._storage_tax_tracker.async_add_listener(self._handle_storage_tax)
+            )
         if self.platform is not None:
             await self.async_update()
             self.async_write_ha_state()
+
+    @callback
+    def _handle_storage_tax(self) -> None:
+        self.async_schedule_update_ha_state(True)
 
     async def _handle_input_event(self, event: Event[EventStateChangedData]) -> None:
         _LOGGER.debug(

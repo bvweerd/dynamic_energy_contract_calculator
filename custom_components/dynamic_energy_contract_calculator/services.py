@@ -120,6 +120,9 @@ async def _handle_reset_all(call: ServiceCall) -> None:
         # and the annual limit would stay used up.
         if runtime.solar_bonus_tracker is not None:
             await runtime.solar_bonus_tracker.async_reset_year()
+        # Also when its sensor is disabled
+        if runtime.storage_tax_tracker is not None:
+            runtime.storage_tax_tracker.async_set_total(0.0)
 
 
 def _find_entities(
