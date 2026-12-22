@@ -33,6 +33,8 @@ from .solar_bonus import SolarBonusTracker, async_get_solar_bonus_tracker
 
 _LOGGER = logging.getLogger(__name__)
 
+PARALLEL_UPDATES = 0
+
 
 def _as_sensor_list(price_sensor: str | list[str] | None) -> list[str]:
     if price_sensor is None:

@@ -1,462 +1,163 @@
 # Dynamic Energy Contract Calculator
 
-This Home Assistant custom integration adds utility sensors that calculate electricity or gas costs using current pricing information. It can track consumption or production and provides several helpers to manage the sensors.
+A Home Assistant integration that calculates what your electricity and gas cost under a dynamic contract. It combines your meter readings with your own price sensor and adds markups, energy tax, VAT, fixed costs, Dutch netting and solar bonuses.
 
 ![Example summary sensors](assets/readme/example_summary_sensors.png)
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
 
-1. **Via the Marketplace (Home Assistant 2026.11+):**
-   - Go to **Settings → Marketplace**, search for **Dynamic Energy Contract Calculator** and select **Install**.
-   - Installed through HACS before 2026.11? Nothing to do: it is migrated to the Marketplace automatically.
-
-   **Via [HACS](https://hacs.xyz/) (2026.10 and older):**
-   - Search for **Dynamic Energy Contract Calculator** in HACS → Integrations and download it.
-   - Restart Home Assistant to load the integration.
-
-2. **Manual installation:**
-   - Copy the `dynamic_energy_contract_calculator` folder from `custom_components` into your Home Assistant `custom_components` directory.
-   - Restart Home Assistant.
+- **Home Assistant 2026.11 or later:** Settings → Marketplace, search for **Dynamic Energy Contract Calculator**, select **Install**. An earlier HACS installation is migrated automatically.
+- **2026.10 and older:** download it in [HACS](https://hacs.xyz/) and restart Home Assistant.
+- **Manual:** copy `custom_components/dynamic_energy_contract_calculator` to your `custom_components` directory and restart.
 
 <!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
-1. In Home Assistant navigate to **Settings → Devices & Services** and use **Add Integration**.
-2. Search for **Dynamic Energy Contract Calculator** and follow the setup flow.
-3. Optionally load a supplier preset or configure price settings (markup, taxes, VAT, etc.).
-4. Click **Finish** to create the integration.
-5. After creation, add one or more **sources** by clicking the integration entry and using **Add entry**.
-   Each source represents one type of energy measurement (consumption, production or gas).
-6. For each source, select the **source type** and one or more **energy sensors**.
+1. Go to **Settings → Devices & services → Add integration** and choose **Dynamic Energy Contract Calculator**.
+2. Optionally load one or more [presets](#presets), then open **Price settings** to select your price sensors and check the tariffs. Choose **Finish**.
+3. On the integration page, add one or more **energy sources**: a type (electricity consumption, electricity production or gas) and its cumulative meter sensors.
 
-Price settings can be changed later from the integration's options flow. Sources can be added, edited or removed individually via **Settings → Devices & Services → [your entry] → Add/Edit/Delete entry**. See the *Price Settings* section below for all available keys.
+Everything can be changed later: tariffs through **Configure**, sources through the menu of each source.
 
-### Installation parameters
-
-During setup you will be asked for the following information:
-
-1. **Supplier preset** *(optional)* – load a predefined configuration for a known supplier such as Zonneplan 2026 or Greenchoice Gas 2026.
-2. **Price settings** *(optional)* – values from the table below used to calculate the final price.
-
-After the integration is created, add sources via **Add entry**:
-
-1. **Source type** – choose whether the source measures electricity consumption, electricity production or gas consumption.
-2. **Energy sensors** – one or more sensors with the `energy` or `gas` device class that provide cumulative readings.
-
-Price sensors (electricity and gas) are configured in the **Price settings** step as part of the main integration, not per source. Values from multiple price sensors are summed, allowing you to combine a dynamic tariff sensor with manual input helpers for surcharges.
-
-See the [Home Assistant configuration documentation](https://www.home-assistant.io/docs/configuration/integrations/) for general details on adding custom integrations.
-
-## Provided Sensors
-
-For each configured source the integration creates the following sensors:
-
-- `..._kwh_total` – total energy used/produced in kWh
-- `..._cost_total` – accumulated cost in euro
-- `..._profit_total` – accumulated profit in euro
-- `..._kwh_during_cost_total` – kWh measured when the price is positive
-- `..._kwh_during_profit_total` – kWh measured when the price is negative
-
-In addition a few summary sensors are created:
-
-- `sensor.electricity_contract_fixed_costs_total`
-- `sensor.gas_contract_fixed_costs_total`
-- `sensor.net_energy_cost_total`
-- `sensor.energy_contract_cost_total`
-- `sensor.current_consumption_price`
-- `sensor.current_production_price`
-- `sensor.current_gas_consumption_price`
-- `sensor.solar_bonus_total` (when solar bonus is enabled)
-- `binary_sensor.solar_bonus_active` (when solar bonus is enabled)
-- `binary_sensor.production_price_positive` (when production is configured)
-
-These sensors can be used in the [Energy dashboard](https://www.home-assistant.io/docs/energy/) or in your own automations.
-
-### Solar Bonus Feature
-
-When enabled, the integration automatically calculates solar bonus (zonnebonus) for electricity production. This feature:
-- Tracks production during daylight hours (sunrise to sunset based on Home Assistant's sun entity)
-- Applies a configurable bonus percentage (default 10%)
-- Respects annual kWh limits (default 7,500 kWh)
-- Only applies when production compensation is positive
-- Automatically resets on contract anniversary (when contract start date is configured)
-- Falls back to calendar year reset if no contract start date is set
-- Uses exact sunrise/sunset times, which may result in fractional hour/quarter-hour periods in price data
-
-**Contract Anniversary Reset:**
-- Configure `contract_start_date` (format: YYYY-MM-DD) to track limits from your contract start date
-- Enable `reset_on_contract_anniversary` to automatically reset all meters on the anniversary
-- The annual kWh limit is calculated from the contract start date, not the calendar year
-- Example: Contract starting 2024-07-01 will track limits from July 1 to June 30 each year
-
-The `sensor.solar_bonus_total` shows the total bonus earned this contract year and has attributes for:
-- `year_production_kwh`: Total eligible production this contract year
-- `total_bonus_euro`: Total bonus amount earned
-
-**Binary Sensors:**
-
-The integration provides binary sensors for automation:
-
-- `binary_sensor.solar_bonus_active` - On when solar bonus is currently being applied (daylight hours, positive price, under annual limit)
-- `binary_sensor.production_price_positive` - On when the production compensation price is positive (useful for controlling inverters to zero export when prices are negative)
-
-## Services
-
-The integration exposes several services under the `dynamic_energy_contract_calculator` domain:
-
-- `reset_all_meters` – reset all dynamic energy sensors to `0`
-- `reset_selected_meters` – reset only the specified sensors
-- `set_meter_value` – manually set the value of a sensor
-
-
-Each service is documented in Home Assistant once the integration is installed. See the [service documentation](https://www.home-assistant.io/docs/scripts/service-calls/) for details on calling services.
-
-## Supported Devices / Functions
-
-The integration works with any energy or gas sensor that provides cumulative kWh or m³ readings. A price sensor is optional but allows for true dynamic pricing. Available services are:
-
-- `reset_all_meters`
-- `reset_selected_meters`
-- `set_meter_value`
-
-## Usage
-
-Add the created sensors to your dashboards or use them in automations to keep
-track of real-time energy costs. The integration provides several services (see
-the *Services* section below) that can be called from automations or scripts to
-reset meters or manually set a value.
-
-## Use Cases
-
-- Monitor day-to-day electricity and gas costs in the Energy dashboard.
-- Compare consumption and production prices to determine when selling back to the grid is profitable.
-- Combine the summary sensors in automations to keep track of monthly spending or trigger notifications when costs rise above a threshold.
-
-## Examples
-
-### Notify when daily cost exceeds €5
-
-```yaml
-alias: "Notify high daily cost"
-trigger:
-  - platform: numeric_state
-    entity_id: sensor.energy_contract_cost_total
-    above: 5
-action:
-  - service: notify.mobile_app_phone
-    data:
-      message: "Your energy usage exceeded €5 today."
-```
-
-### Reset all meters on the first day of the month
-
-```yaml
-alias: "Monthly meter reset"
-trigger:
-  - platform: time
-    at: "00:00:00"
-condition:
-  - condition: template
-    value_template: "{{ now().day == 1 }}"
-action:
-  - service: dynamic_energy_contract_calculator.reset_all_meters
-```
-
-## Price Settings
-
-During configuration you can adjust several price related options. These values
-are split into costs per kWh/m³ or per day and are further divided by
-government, grid operator and supplier charges. All values are added on top of
-the base price from your price sensor before VAT is calculated.
-
-| Setting | Description |
-| ------- | ----------- |
-| `per_unit_supplier_electricity_markup` | Additional cost per kWh for electricity consumption. |
-| `per_unit_supplier_electricity_production_markup` | Additional revenue per kWh for produced electricity. |
-| `per_unit_government_electricity_tax` | Government tax per kWh for consumption. |
-| `per_day_grid_operator_electricity_connection_fee` | Daily electricity network fees. |
-| `per_day_supplier_electricity_standing_charge` | Fixed daily cost charged by your supplier. |
-| `per_day_government_electricity_tax_rebate` | Daily rebate applied to reduce fixed costs. |
-| `per_unit_supplier_gas_markup` | Additional cost per cubic meter of gas. |
-| `per_unit_government_gas_tax` | Government tax per cubic meter of gas. |
-| `per_day_grid_operator_gas_connection_fee` | Daily gas connection fees. |
-| `per_day_supplier_gas_standing_charge` | Fixed daily gas contract cost. |
-| `vat_percentage` | VAT rate that should be applied to all calculated prices. |
-| `production_price_include_vat` | Whether to apply VAT to production compensation (default: False for Dutch private solar). |
-| `average_prices_to_hourly` | Average quarter-hour prices to hourly (default: True). |
-| `solar_bonus_enabled` | Enable solar bonus calculation for production. |
-| `solar_bonus_percentage` | Bonus percentage applied to production (default 10%). |
-| `solar_bonus_annual_kwh_limit` | Annual kWh limit for solar bonus (default 7500). |
-| `contract_start_date` | Contract start date in YYYY-MM-DD format for anniversary tracking. |
-| `reset_on_contract_anniversary` | Automatically reset all meters on contract anniversary. |
-
-If your price sensors already provide prices **including** VAT, set
-`vat_percentage` to `0` to avoid double counting.
-
-### Configuration parameters
-
-All of the parameters above can be changed later from the integration's options flow. You can also add, edit or remove individual sources (energy sensors) at any time via **Settings → Devices & Services → [your entry] → Add/Edit/Delete entry**.
-
-## How Calculations Work
-
-For every update of an energy sensor the integration calculates the change
-since the previous update. This delta is multiplied by a price that depends on
-the selected source type and the configured price settings.
-
-### Consumption
-
-Electricity consumption uses the formula:
-
-```
-price = (
-    base_price
-    + per_unit_supplier_electricity_markup
-    + per_unit_government_electricity_tax
-) * (1 + vat_percentage / 100)
-```
-
-Gas consumption uses:
-
-```
-price = (
-    base_price
-    + per_unit_supplier_gas_markup
-    + per_unit_government_gas_tax
-) * (1 + vat_percentage / 100)
-```
-
-### Production
-
-For production sensors the supplier markup is added (since it's compensation, not cost). Depending on the
-`production_price_include_vat` option VAT may or may not be applied:
-
-```
-if production_price_include_vat:
-    price = (
-        base_price
-        + per_unit_supplier_electricity_production_markup
-    ) * (1 + vat_percentage / 100)
-else:
-    price = base_price + per_unit_supplier_electricity_production_markup
-```
-
-**Note:** In the Netherlands, private solar panel owners receive production compensation that already includes VAT by law.
-Therefore, `production_price_include_vat` should typically be set to `False` to avoid double-counting VAT.
-
-The resulting price is multiplied by the energy delta (kWh or m³) and added to
-the appropriate cost or profit sensor.
-
-### Daily costs
-
-Once per day at midnight fixed contract costs are added:
-
-```
-electricity_daily = (
-    per_day_grid_operator_electricity_connection_fee
-    + per_day_supplier_electricity_standing_charge
-    - per_day_government_electricity_tax_rebate
-) * (1 + vat_percentage / 100)
-
-gas_daily = (
-    per_day_grid_operator_gas_connection_fee
-    + per_day_supplier_gas_standing_charge
-) * (1 + vat_percentage / 100)
-```
-
-## Data Update
-
-Dynamic sensors update whenever the linked energy sensor or price sensor changes. The integration listens for state changes, so updates happen immediately without polling. Daily cost sensors add their values at midnight using Home Assistant's scheduler.
-
-## Troubleshooting
-
-- **No sensors created:** check the Home Assistant logs for setup errors and
-  verify that your energy sensors are selected during configuration.
-- **Prices remain at 0:** ensure a valid price sensor is configured or manually
-  set one in the options flow.
-- **Resetting values:** use the `reset_all_meters` or `reset_selected_meters`
-  services if the readings get out of sync.
-- **Sensors unavailable:** if a sensor shows `unavailable`, verify the source and price sensors still report valid numeric values.
-- **Negative totals:** make sure production sensors are configured with the correct source type so that profits and costs are calculated properly.
-
-## VAT and feed‑in
-
-Most energy suppliers display prices including 21&nbsp;% VAT. By default the
-integration assumes prices *excluding* VAT and adds the configured VAT
-percentage. If your price sensor already provides a price that includes VAT,
-set `vat_percentage` to `0`.
-
-Private solar panel owners do not need to pay VAT on electricity fed back to the
-grid. The supplier includes VAT in the compensation you receive. To track your
-income you can therefore use the same settings as for consumption: make sure the
-entered tariff matches the amount you receive from the supplier (with or without
-VAT) and adjust `vat_percentage` accordingly.
-
-## Known Limitations
-
-- Optional support for the Dutch netting (saldering) scheme. When enabled, the integration nets the energy tax (including VAT) against feed‑in before calculating the remaining costs.
-- The integration relies on cumulative energy sensors. If a sensor resets unexpectedly the calculated totals may become inaccurate.
-- Prices are taken from your own sensor; the integration does not fetch tariffs from suppliers.
-
-## Example configuration
-
-Below are screenshots from a typical installation that show the most important
-steps of the setup flow. 
-
-### 1. Start the configuration flow
-
-![Main menu](assets/readme/main_menu.png)
-
-The **Add integration** dialog lists *Dynamic Energy Contract Calculator*. After
-selecting it you will be guided through a short setup wizard.
-
-### 2. Configure price settings
+Meters may report in any energy or volume unit Home Assistant knows; they are converted to kWh or m³. Several price sensors are added together, for example a market price and a surcharge helper. Prices must be per kWh or per m³.
 
 ![Price settings](assets/readme/price_settings.png)
 
-This screen lets you configure markups, surcharges and VAT. The values are added
-on top of the base price reported by your price sensor.
+### Price settings
 
-The example above is based on a ANWB Dynamic Contract, with Enexis as grid operator and tax settings according to 2026 with gas consumption <500m3 per year and electricity <10.000kWh per year.
+Enter all amounts **excluding VAT**. If your price sensor already includes VAT, enter every amount including VAT and set `vat_percentage` to `0`.
 
-### 3. Add sources
+| Setting | Meaning |
+| --- | --- |
+| `price_sensor`, `price_sensor_gas` | Sensors with the base price; several are added together |
+| `per_unit_supplier_electricity_markup` | Supplier markup per kWh used |
+| `per_unit_supplier_electricity_production_markup` | Supplier compensation per kWh fed in, on top of the base price |
+| `per_unit_government_electricity_tax` | Energy tax per kWh |
+| `per_unit_supplier_gas_markup`, `per_unit_government_gas_tax` | Markup and energy tax per m³ |
+| `per_day_grid_operator_electricity_connection_fee`, `per_day_supplier_electricity_standing_charge` | Fixed electricity costs per day |
+| `per_day_government_electricity_tax_rebate` | Energy tax rebate per day, subtracted from the fixed costs |
+| `per_day_grid_operator_gas_connection_fee`, `per_day_supplier_gas_standing_charge` | Fixed gas costs per day |
+| `vat_percentage` | VAT added to all costs |
+| `production_price_include_vat` | Also add VAT to the feed-in price (default on). Turn it off when your supplier pays the bare market price |
+| `netting_enabled` | [Netting](#netting-salderingsregeling), until 31 December 2026 |
+| `average_prices_to_hourly` | Show hourly averages of quarter-hour prices in the current price sensors. Costs are always booked at the price of the moment |
+| `solar_bonus_*` | [Solar bonus](#solar-bonus) |
+| `contract_start_date`, `reset_on_contract_anniversary` | Reset all meters on each contract anniversary |
 
-After finishing the wizard, click **Add entry** on the integration card to add your energy sources. For each source you select the **source type** (consumption, production or gas) and pick one or more cumulative energy sensors from your installation.
+### New tariffs on 1 January
 
-You can add, edit or remove sources at any time via **Settings → Devices & Services → [your entry] → Add/Edit/Delete entry**.
+Taxes and grid fees change every year. The integration does not fetch them.
 
-## Supplier Presets
+From 1 January 2027 a message under **Settings → Repairs** offers to replace an old energy tax or tax rebate by the 2027 rate. Until you confirm, costs are booked with the old amount. Costs already booked do not change. Update your supplier tariffs and grid fees yourself, for example with a [preset](#presets).
 
-The integration includes preset configurations for common energy suppliers. These presets can be manually applied or used as a reference.
+## Sensors
 
-### Zonneplan 2026
+Each meter gets a device `DECC: <meter name>`:
 
-For Zonneplan contracts (2026 tariffs), use the `PRESET_ZONNEPLAN_2026` configuration available in `const.py`. This preset includes:
+| Sensor | Content |
+| --- | --- |
+| Total kWh / Total m³ | Measured energy |
+| Total Cost, Total Profit | Money paid and earned. With negative prices, consumption earns and production costs money. Gas only has a cost sensor |
+| kWh During Cost, kWh During Profit | The energy booked on each of those two |
 
-**Consumption costs (from Zonneplan contract, inclusive VAT):**
-- Inkoopvergoeding: €0.02 per kWh
-- Energiebelasting: €0.13165 per kWh
-- Vaste leveringskosten: €6.25 per maand
-- Netbeheerkosten: €39.48 per maand
-- Vermindering energiebelasting: -€52.62 per maand
+The device `DECC: Summary Sensors` combines them:
 
-**Configuration values (exclusive VAT - integration calculates VAT):**
-- Inkoopvergoeding: €0.01653 per kWh (€0.02 / 1.21)
-- Energiebelasting: €0.10880 per kWh (€0.13165 / 1.21)
-- Vaste leveringskosten: €0.17355 per dag (€6.25/30.42 / 1.21)
-- Netbeheerkosten: €1.07438 per dag (€39.48/30.42 / 1.21)
-- Vermindering energiebelasting: €1.42975 per dag (€52.62/30.42 / 1.21)
+| Sensor | Content |
+| --- | --- |
+| Net Energy Cost (Total) | All costs minus all profits |
+| Electricity / Gas Contract Fixed Costs (Total) | Daily amounts, added at midnight |
+| Energy Contract Cost (Total) | Net energy cost plus fixed costs |
+| Current Consumption / Production / Gas Consumption Price | All-in price now, with `net_prices_today` and `net_prices_tomorrow` when the price sensor offers a forecast |
+| Solar Bonus (Total) | Bonus earned in this limit period |
+| Production / Delivery Price Positive, Solar Bonus Active | Binary sensors for automations |
 
-**Production revenue:**
-- Vaste terugleververgoeding: €0.02 per kWh (exclusive VAT - no VAT on production compensation)
-- Salderingsregeling: enabled (until 2027)
+## How it calculates
 
-**Solar bonus (zonnebonus):**
-- **Automatically calculated** when enabled (10% of base price + production markup)
-- Only applied between sunrise and sunset based on official measurements (De Bilt, NL)
-- Limited to first 7,500 kWh per contract year
-- Only when (base_price + production_markup) is positive
-- Automatically resets on contract anniversary when configured
+On every meter update the difference with the previous reading is multiplied by the current price:
 
-**How Zonneplan calculates the solar bonus:**
-
-Zonneplan calculates the solar bonus for electricity you return between sunrise and sunset. The calculation is based on quarter-hour readings from your smart meter, matching the exact moments of sunrise and sunset as closely as the meter's technical capabilities allow.
-
-There is no fixed rounding to a standard quarter-hour before or after sunrise/sunset. Your return is registered per quarter-hour; as soon as there is solar production in a quarter after sunrise, it counts toward the bonus. The same applies around sunset: only until the last full quarter during daylight do you receive the bonus.
-
-Although Zonneplan uses dynamic hourly prices, both registration and settlement occur based on these underlying quarter-hour data. You receive exactly what you're entitled to for each relevant consumption or return moment within an hour—without rounding beyond what is technically measurable.
-
-**Important timing notes:**
-- The integration uses the sun.sun entity from Home Assistant to determine sunrise and sunset times
-- This means solar bonus periods start and end at the exact sunrise/sunset times, not at fixed hour boundaries
-- When hourly price averaging is enabled (`average_prices_to_hourly: true`), hours containing sunrise or sunset may show different effective start/end times in the price attributes
-- The quarter-hour or hourly return rates in attributes will reflect partial-hour solar bonus periods during sunrise and sunset hours
-
-**Contract management:**
-- Set `contract_start_date` to your actual contract start date for accurate year tracking
-- Enable `reset_on_contract_anniversary` to automatically reset all meters yearly
-- Leave `contract_start_date` empty to use calendar year tracking
-
-**Important notes:**
-- All configuration values are **exclusive of VAT** (integration adds 21% VAT)
-- EPEX Day Ahead sensors typically provide prices exclusive of VAT
-- The integration calculates the final price: (EPEX + markup + tax) × 1.21
-- Production compensation already includes VAT per Dutch law for private solar owners
-- Powerplay feed-in has separate compensation rules not covered by this preset
-
-**Price calculation example:**
 ```
-EPEX price: €0.10/kWh (exclusive VAT)
-+ Inkoopvergoeding: €0.01653/kWh
-+ Energiebelasting: €0.10880/kWh
-= €0.22533/kWh (subtotal exclusive VAT)
-× 1.21 (VAT)
-= €0.27265/kWh (final price inclusive VAT)
+consumption = (base price + markup + energy tax) × (1 + VAT)
+production  = (base price + production markup) [× (1 + VAT) if production_price_include_vat]
+fixed costs = (daily costs − tax rebate) × (1 + VAT), once per day
 ```
 
-**Manual configuration:**
+While a price sensor is unavailable the energy is kept and booked at the first price that comes back.
 
-To apply these settings manually during setup or via the options flow:
+### Netting (salderingsregeling)
+
+With netting enabled, energy fed in is credited with the energy tax (including VAT) charged earlier on the same number of kWh. While you have fed in more than you used, consumption carries no energy tax. The market price is not netted: each reading keeps its own price.
+
+The Dutch scheme [ends on 1 January 2027](https://www.rijksoverheid.nl/onderwerpen/energie-thuis/salderingsregeling). From that day the integration charges energy tax on all consumption and gives no tax credit, also halfway a contract year. A feed-in surplus from 2026 is not carried over. A message under Repairs reminds you to turn the option off.
+
+Netting is settled per contract year, so set the contract start date and the yearly reset, or call `reset_all_meters` yourself.
+
+### Solar bonus
+
+An extra percentage on energy fed in, while the price it applies to is positive. Only energy that earned a bonus counts towards the limit.
+
+| Setting `solar_bonus_…` | Zonneplan | NextEnergy (2026) |
+| --- | --- | --- |
+| `percentage` | 10 | 50 |
+| `base` | market price + production markup | market price |
+| `window_mode` | sunrise to sunset | fixed hours, `start_hour` 6 to `end_hour` 22 |
+| `annual_kwh_limit` | 7,500 | 6,000 |
+| `limit_period` | calendar year | contract year |
+
+Two terms for 2027 are not supported yet:
+
+- **Zonneplan** pays its purchase compensation [only as part of the bonus](https://www.zonneplan.nl/energie/wijzigingen-in-onze-productvoorwaarden-2027): by day and up to the limit. The integration keeps adding the production markup to every kWh.
+- **NextEnergy** limits the bonus to [€75 per contract year](https://www.nextenergy.nl/2027) instead of 6,000 kWh, and drops it if you have a battery, a car that feeds back or a wind turbine. The integration only has a limit in kWh.
+
+## Presets
+
+A preset only overwrites the settings it defines, so you can load several after each other. Load a 2027 preset from 1 January 2027. Check the result against your own contract; the values and sources are in [`const.py`](custom_components/dynamic_energy_contract_calculator/const.py).
+
+| Preset | Sets |
+| --- | --- |
+| Zonneplan 2026 | Electricity tariffs, netting and solar bonus. Grid fees depend on your grid operator |
+| NextEnergy 2026 | Solar bonus terms only; NextEnergy does not publish its tariffs |
+| Greenchoice Gas 2026 | A fixed gas contract. The gas price is in the markup, so use a price sensor (or number helper) with value 0 |
+| Energy Tax 2027 | Energy tax on electricity and gas, and the tax rebate |
+| Zonneplan 2027 | Electricity tax, rebate, solar bonus, no netting. Keeps your markups, standing charge and grid fees |
+| Grid … Electricity 2027 | Grid fee up to 3x25A, for Coteq, Enexis, Liander, RENDO, Stedin and Westland |
+| Grid … Gas 2027 | Grid fee up to a G6 meter and 500 to 4,000 m³ per year, for the same operators |
+
+## Actions
+
+| Action | Effect |
+| --- | --- |
+| `reset_all_meters` | Set all meters, the netting balance and the solar bonus to 0 |
+| `reset_selected_meters` | Set the given sensors to 0; netting is unchanged |
+| `set_meter_value` | Give one sensor a value |
+| `set_netting` | Turn netting on or off |
+| `set_netting_value` | Set the net consumption in kWh; negative means a feed-in surplus |
+
+Example: a notification when the costs since the last reset pass €100.
 
 ```yaml
-# All values EXCLUSIVE of VAT - integration will add 21% VAT for consumption
-per_unit_supplier_electricity_markup: 0.01653  # €0.02 incl. VAT / 1.21
-per_unit_supplier_electricity_production_markup: 0.02  # €0.02 excl. VAT (no VAT on production)
-per_unit_government_electricity_tax: 0.10880  # €0.13165 incl. VAT / 1.21
-per_day_grid_operator_electricity_connection_fee: 1.07438  # €39.48/month / 30.42 / 1.21
-per_day_supplier_electricity_standing_charge: 0.17355  # €6.25/month / 30.42 / 1.21
-per_day_government_electricity_tax_rebate: 1.42975  # €52.62/month / 30.42 / 1.21
-vat_percentage: 21.0  # Integration calculates VAT
-production_price_include_vat: false  # No VAT on production compensation
-netting_enabled: true
-average_prices_to_hourly: true  # Zonneplan uses hourly averages
-solar_bonus_enabled: true
-solar_bonus_percentage: 10.0
-solar_bonus_annual_kwh_limit: 7500.0
-contract_start_date: "2024-01-01"  # Set your actual contract start date
-reset_on_contract_anniversary: true
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.decc_summary_sensors_energy_contract_cost_total
+    above: 100
+actions:
+  - action: notify.mobile_app_phone
+    data:
+      message: "Energy costs have passed €100."
 ```
 
-**Price sensor setup:**
+## Limitations and troubleshooting
 
-For Zonneplan you'll need an EPEX Day Ahead price sensor. You can use integrations like:
-- [EPEX Spot](https://github.com/TheFes/epex-spot-sensor) custom integration
-- [Nordpool](https://github.com/custom-components/nordpool) (includes EPEX data)
+- **Meter resets:** counting continues from the new reading. Energy used between the reset and the first reading after it is not booked. A meter that drops and is back at its old level at the next reading is treated as a glitch.
+- **Long outages:** all energy used while Home Assistant or the meter was offline is booked at the price at the moment it returns.
+- **Statistics:** lowering a value with `set_meter_value` looks like a meter reset in the long-term statistics.
+- **Sensor unavailable:** the meter or one of the price sensors has no numeric value. If it lasts, a message appears under Settings → Repairs.
+- **No cost sensors:** select a price sensor in the price settings.
+- **Costs too high or too low:** check that amounts exclude VAT and that the tariffs are for the current year.
 
-More information about Zonneplan tariffs: [www.zonneplan.nl/energie](https://www.zonneplan.nl/energie)
-
-### Greenchoice Gas 2026
-
-For Greenchoice gas contracts (2026 tariffs), use the `PRESET_GREENCHOICE_GAS_2026` configuration. This is a gas-only preset for the "Aardgas met Natuur voor Morgen" fixed contract.
-
-**Configuration values (exclusive VAT):**
-- Leveringstarief: €0.39020 per m³ (€0.47214 incl. VAT / 1.21)
-- Energiebelasting: €0.57816 per m³ (€0.69957 incl. VAT / 1.21)
-- Netbeheerkosten: €0.58740 per dag (€0.71075 incl. VAT / 1.21)
-- Vaste leveringskosten: €0.22249 per dag (€0.26922 incl. VAT / 1.21)
-
-**Manual configuration:**
-
-```yaml
-per_unit_supplier_gas_markup: 0.39020
-per_unit_government_gas_tax: 0.57816
-per_day_grid_operator_gas_connection_fee: 0.58740
-per_day_supplier_gas_standing_charge: 0.22249
-vat_percentage: 21.0
-```
-
-### 4. Resulting sensors
-
-![Example production sensor](assets/readme/example_production_sensor.png)
-
-![Example summary sensors](assets/readme/example_summary_sensors.png)
-
-After finishing the wizard the integration creates individual sensors for each
-source as well as summary sensors that combine the totals.
+For bug reports, attach the diagnostics from the integration page.
 
 ## Removal
 
-To remove the integration open **Settings → Devices & Services**, locate
-**Dynamic Energy Contract Calculator**, choose **Delete** from the menu and
-confirm. All created sensors will be removed from Home Assistant.
+Open **Settings → Devices & services → Dynamic Energy Contract Calculator** and choose **Delete**.
