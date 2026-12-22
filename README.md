@@ -43,7 +43,7 @@ Enter all amounts **excluding VAT**. If your price sensor already includes VAT, 
 | `production_price_include_vat` | Also add VAT to the feed-in price (default on). Turn it off when your supplier pays the bare market price |
 | `netting_enabled` | [Netting](#netting-salderingsregeling), until 31 December 2026 |
 | `average_prices_to_hourly` | Show hourly averages of quarter-hour prices in the current price sensors. Costs are always booked at the price of the moment |
-| `solar_bonus_*` | [Solar bonus](#solar-bonus) |
+| `solar_bonus_*`, `other_feed_in_device` | [Solar bonus](#solar-bonus) |
 | `contract_start_date`, `reset_on_contract_anniversary` | Reset all meters on each contract anniversary |
 
 ### New tariffs on 1 January
@@ -97,18 +97,22 @@ Netting is settled per contract year, so set the contract start date and the yea
 
 An extra percentage on energy fed in, while the price it applies to is positive. Only energy that earned a bonus counts towards the limit.
 
-| Setting `solar_bonus_…` | Zonneplan | NextEnergy (2026) |
-| --- | --- | --- |
-| `percentage` | 10 | 50 |
-| `base` | market price + production markup | market price |
-| `window_mode` | sunrise to sunset | fixed hours, `start_hour` 6 to `end_hour` 22 |
-| `annual_kwh_limit` | 7,500 | 6,000 |
-| `limit_period` | calendar year | contract year |
+| Setting `solar_bonus_…` | Zonneplan | NextEnergy 2026 | NextEnergy 2027 |
+| --- | --- | --- | --- |
+| `percentage` | 10 | 50 | 50 |
+| `base` | market price + production markup | market price | market price |
+| `window_mode` | sunrise to sunset | fixed hours, `start_hour` 6 to `end_hour` 22 | same as 2026 |
+| `annual_kwh_limit` | 7,500 | 6,000 | none (a very high number) |
+| `limit_period` | calendar year | contract year | contract year |
+| `annual_euro_limit` | 0 (none) | 0 (none) | 75 |
+| `limits_production_markup` | on from 2027 | off | off |
+| `solar_only` | off | off | on |
 
-Two terms for 2027 are not supported yet:
+- **`annual_euro_limit`** counts the bonus from 1 January 2027. A contract year that started earlier gets the maximum pro rata, so set the contract start date. NextEnergy does not say whether the €75 includes VAT; the integration compares it with the bonus as booked.
+- **`limits_production_markup`** pays the production markup only within the bonus window and up to the kWh limit, as [Zonneplan](https://www.zonneplan.nl/energie/zonnebonus) does from 2027. It is paid at negative prices too, so those kWh also count towards the limit.
+- **`solar_only`** stops the bonus when you turn on `other_feed_in_device`: you have a battery, a car that feeds back or a wind turbine. [NextEnergy](https://www.nextenergy.nl/2027) applies this from 2027. A bonus already earned stays.
 
-- **Zonneplan** pays its purchase compensation [only as part of the bonus](https://www.zonneplan.nl/energie/wijzigingen-in-onze-productvoorwaarden-2027): by day and up to the limit. The integration keeps adding the production markup to every kWh.
-- **NextEnergy** limits the bonus to [€75 per contract year](https://www.nextenergy.nl/2027) instead of 6,000 kWh, and drops it if you have a battery, a car that feeds back or a wind turbine. The integration only has a limit in kWh.
+Not included: Zonneplan pays no bonus on feed-in from its own battery, and suppliers must pay at least 50% of the bare supply price until 2030.
 
 ## Presets
 
@@ -120,7 +124,7 @@ A preset only overwrites the settings it defines, so you can load several after 
 | NextEnergy 2026 | Solar bonus terms only; NextEnergy does not publish its tariffs |
 | Greenchoice Gas 2026 | A fixed gas contract. The gas price is in the markup, so use a price sensor (or number helper) with value 0 |
 | Energy Tax 2027 | Energy tax on electricity and gas, and the tax rebate |
-| Zonneplan 2027 | Electricity tax, rebate, solar bonus, no netting. Keeps your markups, standing charge and grid fees |
+| Zonneplan 2027, NextEnergy 2027 | Electricity tax, rebate, solar bonus terms, no netting. Keeps your markups, standing charge and grid fees |
 | Grid … Electricity 2027 | Grid fee up to 3x25A, for Coteq, Enexis, Liander, RENDO, Stedin and Westland |
 | Grid … Gas 2027 | Grid fee up to a G6 meter and 500 to 4,000 m³ per year, for the same operators |
 

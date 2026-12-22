@@ -21,6 +21,7 @@ Home Assistant custom integration that calculates electricity and gas costs from
 
 ## New tariffs every year
 - Take amounts from an official source (Belastingdienst, Ministry of Finance, ACM, the supplier itself) and put the URL in `const.py`; leave out what is not published
+- A preset with a solar bonus sets every bonus term, so that switching supplier clears the old ones
 - Add new presets and keep the old ones. Never change a value the user chose: offer it through the repair flow
 
 ## Conventions

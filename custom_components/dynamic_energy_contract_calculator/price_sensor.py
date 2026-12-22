@@ -37,7 +37,13 @@ from .const import (
     SOURCE_TYPE_PRODUCTION,
 )
 from .entity import BaseUtilitySensor, read_price_sum
-from .solar_bonus import SolarBonusTracker
+from .solar_bonus import (
+    SolarBonusTracker,
+    bonus_exhausted,
+    kwh_limit_reached,
+    markup_follows_bonus,
+    solar_bonus_void,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -196,6 +202,7 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
         self._sun_times_cache: dict[date, tuple[datetime | None, datetime | None]] = {}
         self._solar_bonus_tracker = solar_bonus_tracker
         self._bonus_limit_reached = self._solar_bonus_limit_reached()
+        self._markup_limit_reached = self._production_markup_limit_reached()
 
     # A price is not a meter: resets (service or contract year) leave it alone.
     _resets_with_contract_year = False
@@ -204,15 +211,33 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
         """Prices are not accumulated, so there is nothing to reset."""
 
     def _solar_bonus_applies(self, price_settings_enabled: bool) -> bool:
-        return price_settings_enabled and not self._bonus_limit_reached
+        return (
+            price_settings_enabled
+            and not self._bonus_limit_reached
+            and not solar_bonus_void(self.price_settings)
+        )
 
     def _solar_bonus_limit_reached(self) -> bool:
-        """Return whether the tracker has used up this period's bonus kWh."""
-        if self._solar_bonus_tracker is None:
-            return False
-        return self._solar_bonus_tracker.limit_reached(
-            self.price_settings.get("solar_bonus_annual_kwh_limit", 7500.0)
+        """Return whether the tracker has used up this period's bonus."""
+        return self._solar_bonus_tracker is not None and bonus_exhausted(
+            self._solar_bonus_tracker, self.price_settings
         )
+
+    def _production_markup_limit_reached(self) -> bool:
+        """Return whether the kWh limit has ended the production markup too."""
+        return (
+            self._solar_bonus_tracker is not None
+            and markup_follows_bonus(self.price_settings)
+            and kwh_limit_reached(self._solar_bonus_tracker, self.price_settings)
+        )
+
+    def _markup_paid_at(self, timestamp: Any) -> bool:
+        """Return whether feed-in at *timestamp* earns the production markup."""
+        if self.source_type != SOURCE_TYPE_PRODUCTION or not markup_follows_bonus(
+            self.price_settings
+        ):
+            return True
+        return not self._markup_limit_reached and self._is_in_bonus_window_at(timestamp)
 
     def _solar_bonus_base_amount(self, base_price: float) -> float:
         """Return the amount the bonus percentage applies to.
@@ -232,7 +257,9 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
             "per_unit_supplier_electricity_production_markup", 0.0
         )
 
-    def _calculate_price(self, base_price: float) -> float | None:
+    def _calculate_price(
+        self, base_price: float, markup_paid: bool = True
+    ) -> float | None:
         if self.source_type == SOURCE_TYPE_GAS:
             markup_consumption = self.price_settings.get(
                 "per_unit_supplier_gas_markup", 0.0
@@ -254,6 +281,8 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
             if self.source_type == SOURCE_TYPE_CONSUMPTION:
                 price = (base_price + markup_consumption + tax) * vat_factor
             elif self.source_type == SOURCE_TYPE_PRODUCTION:
+                if not markup_paid:
+                    markup_production = 0.0
                 # For production: markup is the return compensation (added, not subtracted)
                 if self.price_settings.get("production_price_include_vat", True):
                     price = (base_price + markup_production) * vat_factor
@@ -271,7 +300,8 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
         net_prices_today contradicts, because _convert_raw_prices does add the
         bonus. Both must apply the same rule.
         """
-        price = self._calculate_price(base_price)
+        now = dt_util.now()
+        price = self._calculate_price(base_price, self._markup_paid_at(now))
         if price is None:
             return None
         if self.source_type != SOURCE_TYPE_PRODUCTION or not self._solar_bonus_applies(
@@ -280,7 +310,7 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
             return price
 
         bonus_base_amount = self._solar_bonus_base_amount(base_price)
-        if bonus_base_amount > 0 and self._is_in_bonus_window_at(dt_util.now()):
+        if bonus_base_amount > 0 and self._is_in_bonus_window_at(now):
             percentage = self.price_settings.get("solar_bonus_percentage", 10.0)
             price = round(price + bonus_base_amount * (percentage / 100.0), 8)
         return price
@@ -782,7 +812,8 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
                 continue
 
             entry_conv = entry.copy()
-            calculated = self._calculate_price(base)
+            timestamp = entry_conv.get("start") or entry_conv.get("time")
+            calculated = self._calculate_price(base, self._markup_paid_at(timestamp))
 
             # Apply solar bonus if conditions are met
             solar_bonus_applied = False
@@ -792,7 +823,6 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
                 # positive-price condition follows the same amount.
                 bonus_base_amount = self._solar_bonus_base_amount(base)
 
-                timestamp = entry_conv.get("start") or entry_conv.get("time")
                 in_window = (
                     self._is_in_bonus_window_at(timestamp) if timestamp else False
                 )
@@ -867,6 +897,7 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
 
     async def async_update(self) -> None:
         self._bonus_limit_reached = self._solar_bonus_limit_reached()
+        self._markup_limit_reached = self._production_markup_limit_reached()
         total_price_or_none, problems = read_price_sum(self.hass, self.price_sensors)
         if total_price_or_none is None:
             for sensor, problem in problems.items():
@@ -1106,7 +1137,10 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
     @callback
     def _handle_solar_bonus_update(self) -> None:
         """Rebuild the prices when the bonus limit is reached or resets."""
-        if self._solar_bonus_limit_reached() != self._bonus_limit_reached:
+        if (
+            self._solar_bonus_limit_reached() != self._bonus_limit_reached
+            or self._production_markup_limit_reached() != self._markup_limit_reached
+        ):
             self.async_schedule_update_ha_state(True)
 
     async def async_will_remove_from_hass(self) -> None:

@@ -33,6 +33,7 @@ from .const import (
 )
 from .netting import KWH_SPLIT_MODES
 from .repair import async_clear_issue, async_report_issue
+from .solar_bonus import markup_follows_bonus, solar_bonus_void
 
 if TYPE_CHECKING:  # pragma: no cover - runtime import would create a cycle
     from .netting import NettingTracker
@@ -520,11 +521,29 @@ class DynamicEnergySensor(BaseUtilitySensor):
                 else:
                     adjusted_value = value
             elif self.source_type == SOURCE_TYPE_PRODUCTION:
-                if self.price_settings.get("production_price_include_vat", True):
-                    unit_price = (total_price + markup_production) * vat_factor
+                production_vat = (
+                    vat_factor
+                    if self.price_settings.get("production_price_include_vat", True)
+                    else 1.0
+                )
+                markup_kwh: float | None = None
+                if self._solar_bonus_tracker is not None and markup_follows_bonus(
+                    self.price_settings
+                ):
+                    markup_kwh = self._solar_bonus_tracker.markup_kwh(
+                        self.energy_sensor,
+                        energy_state.last_updated,
+                        delta,
+                        self.price_settings,
+                    )
+                if markup_kwh is None:
+                    unit_price = (total_price + markup_production) * production_vat
+                    value = delta * unit_price
                 else:
-                    unit_price = total_price + markup_production
-                value = delta * unit_price
+                    unit_price = total_price * production_vat
+                    value = (
+                        delta * total_price + markup_kwh * markup_production
+                    ) * production_vat
                 adjusted_value = value
 
                 # Calculate solar bonus if enabled
@@ -565,7 +584,19 @@ class DynamicEnergySensor(BaseUtilitySensor):
                             "solar_bonus_start_hour", 6.0
                         ),
                         end_hour=self.price_settings.get("solar_bonus_end_hour", 22.0),
+                        annual_limit_euro=self.price_settings.get(
+                            "solar_bonus_annual_euro_limit", 0.0
+                        ),
+                        limits_markup=markup_kwh is not None,
+                        void=solar_bonus_void(self.price_settings),
                     )
+                    if markup_kwh is not None:
+                        self._solar_bonus_tracker.remember_markup_kwh(
+                            self.energy_sensor,
+                            energy_state.last_updated,
+                            delta,
+                            markup_kwh,
+                        )
 
                     if solar_bonus_amount > 0:
                         bonus_and_credit += solar_bonus_amount
