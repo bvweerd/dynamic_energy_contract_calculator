@@ -200,11 +200,96 @@ PRESET_NEXTENERGY_2026 = {
     "reset_on_contract_anniversary": True,
 }
 
+# Government energy tax from 1 January 2027, excluding VAT, for up to 10,000 kWh
+# and 170,000 m³ per year; including VAT €0.10648 and €0.74572. Published by the
+# Ministry of Finance, rounded to 0.01 cent:
+# https://www.rijksfinancien.nl/sites/default/files/bestanden/belastingplan-2027/pakket-belastingplan-2027/Fiscale-sleuteltabel-2027-incl-correctie-tarieven-energiebelasting-zelfstandigenaftrek.pdf
+# The rebate (€519.58 per year, €628.69 including VAT) is also on
+# https://www.rijksoverheid.nl/vraag-en-antwoord/energie-thuis/opbouw-energierekening
+ENERGY_TAX_2027_START = date(2027, 1, 1)
+PRESET_ENERGY_TAX_2027 = {
+    "per_unit_government_electricity_tax": 0.0880,
+    "per_unit_government_gas_tax": 0.6163,
+    "per_day_government_electricity_tax_rebate": 1.42351,  # €519.58 / 365
+}
+
+# Energy tax from before 2027, excluding VAT: the statutory rates of 2024 to 2026
+# and the values that earlier presets of this integration used.
+OUTDATED_ENERGY_TAX: dict[str, tuple[float, ...]] = {
+    "per_unit_government_electricity_tax": (0.09161, 0.10154, 0.1088),
+    "per_unit_government_gas_tax": (0.60066, 0.57816, 0.58301),
+    "per_day_government_electricity_tax_rebate": (1.42411, 1.17707, 1.42975),
+}
+
+# Zonneplan 2027: only what Zonneplan has published for 2027, on
+# https://www.zonneplan.nl/energie/wijzigingen-in-onze-productvoorwaarden-2027
+# The purchase allowance, standing charge and grid fees are left out, so they
+# keep the user's own values.
+PRESET_ZONNEPLAN_2027 = {
+    "per_unit_government_electricity_tax": PRESET_ENERGY_TAX_2027[
+        "per_unit_government_electricity_tax"
+    ],
+    "per_day_government_electricity_tax_rebate": PRESET_ENERGY_TAX_2027[
+        "per_day_government_electricity_tax_rebate"
+    ],
+    "vat_percentage": 21.0,
+    "production_price_include_vat": False,
+    "netting_enabled": False,
+    "average_prices_to_hourly": False,
+    "solar_bonus_enabled": True,
+    "solar_bonus_percentage": 10.0,
+    "solar_bonus_annual_kwh_limit": 7500.0,
+    "solar_bonus_base": SOLAR_BONUS_BASE_MARKET_PLUS_MARKUP,
+    "solar_bonus_window_mode": SOLAR_BONUS_WINDOW_SUNRISE_SUNSET,
+    "solar_bonus_limit_period": SOLAR_BONUS_LIMIT_CALENDAR_YEAR,
+}
+
+# Grid operator fees for 2027 in € per year, excluding VAT, as set by the ACM:
+# https://www.acm.nl/nl/energie/elektriciteit-en-gas/energietarieven/netbeheerkosten
+# Electricity up to 3x25A: connection, capacity, fixed charge, meter.
+# Gas up to a G6 meter and 500 to 4,000 m³ per year: connection, 3 times the
+# capacity tariff (calculation capacity 3), fixed charge, meter.
+GRID_FEES_2027 = {
+    "coteq": (
+        21.84 + 314.00 + 18.00 + 30.54,
+        79.77 + 3 * 43.20 + 18.00 + 36.40,
+    ),
+    "enexis": (
+        47.58 + 363.88 + 18.00 + 25.24,
+        43.75 + 3 * 58.44 + 18.00 + 22.61,
+    ),
+    "liander": (
+        45.04 + 382.52 + 17.99 + 35.81,
+        51.14 + 3 * 48.84 + 17.99 + 29.27,
+    ),
+    "rendo": (
+        49.10 + 301.60 + 18.00 + 44.19,
+        54.86 + 3 * 51.12 + 18.00 + 26.18,
+    ),
+    "stedin": (
+        53.60 + 346.00 + 18.00 + 42.61,
+        70.58 + 3 * 56.83 + 18.00 + 36.47,
+    ),
+    "westland": (
+        36.96 + 313.84 + 18.00 + 38.88,
+        39.84 + 3 * 38.36 + 18.00 + 32.68,
+    ),
+}
+
 SUPPLIER_PRESETS: dict[str, dict[str, Any]] = {
     "zonneplan_2026": PRESET_ZONNEPLAN_2026,
     "nextenergy_2026": PRESET_NEXTENERGY_2026,
     "greenchoice_gas_2026": PRESET_GREENCHOICE_GAS_2026,
+    "energy_tax_2027": PRESET_ENERGY_TAX_2027,
+    "zonneplan_2027": PRESET_ZONNEPLAN_2027,
 }
+for _operator, (_electricity, _gas) in GRID_FEES_2027.items():
+    SUPPLIER_PRESETS[f"grid_{_operator}_electricity_2027"] = {
+        "per_day_grid_operator_electricity_connection_fee": round(_electricity / 365, 5)
+    }
+    SUPPLIER_PRESETS[f"grid_{_operator}_gas_2027"] = {
+        "per_day_grid_operator_gas_connection_fee": round(_gas / 365, 5)
+    }
 
 SUBENTRY_TYPE_SOURCE = "source"
 

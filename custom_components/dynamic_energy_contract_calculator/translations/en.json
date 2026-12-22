@@ -30,7 +30,7 @@
       },
       "load_preset": {
         "title": "Load Supplier Preset",
-        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. 'NextEnergy 2026' carries the Zonnebonus terms only, because NextEnergy does not publish its supply tariffs. Choose 'None' to keep current settings.",
+        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. 'NextEnergy 2026' carries the Zonnebonus terms only, because NextEnergy does not publish its supply tariffs. Choose 'None' to keep current settings. 'Energy Tax 2027' sets only the government energy tax and rebate. The 'Grid ... 2027' presets set only the grid operator fee, for electricity up to 3x25A or for gas up to a G6 meter and 500 to 4,000 m³ per year. Do not load a 2027 preset before 1 January 2027.",
         "data": {
           "supplier_preset": "Supplier preset"
         }
@@ -79,7 +79,7 @@
       },
       "load_preset": {
         "title": "Load Supplier Preset",
-        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. 'NextEnergy 2026' carries the Zonnebonus terms only, because NextEnergy does not publish its supply tariffs. Choose 'None' to keep current settings.",
+        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. 'NextEnergy 2026' carries the Zonnebonus terms only, because NextEnergy does not publish its supply tariffs. Choose 'None' to keep current settings. 'Energy Tax 2027' sets only the government energy tax and rebate. The 'Grid ... 2027' presets set only the grid operator fee, for electricity up to 3x25A or for gas up to a G6 meter and 500 to 4,000 m³ per year. Do not load a 2027 preset before 1 January 2027.",
         "data": {
           "supplier_preset": "Supplier preset"
         }
@@ -268,6 +268,17 @@
     "netting_ended": {
       "title": "Netting (salderingsregeling) has ended",
       "description": "The Dutch netting scheme ended on 1 January 2027. The integration has stopped netting: consumption is charged energy tax in full and feed-in earns no tax credit. Costs booked before that date are unchanged.\n\nCheck your energy tax, tax rebate, grid fees and feed-in compensation for 2027 in the integration's options, and turn off netting there to remove this message."
+    },
+    "energy_tax_outdated": {
+      "title": "Update the energy tax to the 2027 rates",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Update the energy tax to the 2027 rates",
+            "description": "Your price settings still use an energy tax or tax rebate from before 2027. Costs booked from 1 January 2027 use that old amount until you change it.\n\nSubmit to replace only those amounts by the 2027 rates: €0.0880 per kWh, €0.6163 per m³ and a rebate of €519.58 per year, excluding VAT. Your other settings and the costs already booked do not change.\n\nAlso check your supplier and grid operator tariffs for 2027 in the options."
+          }
+        }
+      }
     }
   },
   "exceptions": {

@@ -30,7 +30,7 @@
       },
       "load_preset": {
         "title": "Leverancier Preset Laden",
-        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. 'NextEnergy 2026' bevat uitsluitend de Zonnebonus-voorwaarden, omdat NextEnergy zijn leveringstarieven niet publiceert. Kies 'None' om de huidige instellingen te behouden.",
+        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. 'NextEnergy 2026' bevat uitsluitend de Zonnebonus-voorwaarden, omdat NextEnergy zijn leveringstarieven niet publiceert. Kies 'None' om de huidige instellingen te behouden. 'Energy Tax 2027' zet alleen de energiebelasting en de belastingvermindering. De voorinstellingen 'Grid ... 2027' zetten alleen de netbeheerkosten, voor stroom tot en met 3x25A of voor gas tot en met een G6-meter en 500 tot 4.000 m³ per jaar. Laad een voorinstelling voor 2027 niet vóór 1 januari 2027.",
         "data": {
           "supplier_preset": "Leverancier preset"
         }
@@ -79,7 +79,7 @@
       },
       "load_preset": {
         "title": "Leverancier Preset Laden",
-        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. 'NextEnergy 2026' bevat uitsluitend de Zonnebonus-voorwaarden, omdat NextEnergy zijn leveringstarieven niet publiceert. Kies 'None' om de huidige instellingen te behouden.",
+        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. 'NextEnergy 2026' bevat uitsluitend de Zonnebonus-voorwaarden, omdat NextEnergy zijn leveringstarieven niet publiceert. Kies 'None' om de huidige instellingen te behouden. 'Energy Tax 2027' zet alleen de energiebelasting en de belastingvermindering. De voorinstellingen 'Grid ... 2027' zetten alleen de netbeheerkosten, voor stroom tot en met 3x25A of voor gas tot en met een G6-meter en 500 tot 4.000 m³ per jaar. Laad een voorinstelling voor 2027 niet vóór 1 januari 2027.",
         "data": {
           "supplier_preset": "Leverancier preset"
         }
@@ -268,6 +268,17 @@
     "netting_ended": {
       "title": "De salderingsregeling is beëindigd",
       "description": "De salderingsregeling is op 1 januari 2027 gestopt. De integratie saldeert niet meer: over verbruik wordt de volledige energiebelasting gerekend en teruglevering levert geen belastingvoordeel meer op. Kosten van vóór die datum zijn niet gewijzigd.\n\nControleer in de opties van de integratie de energiebelasting, belastingvermindering, netbeheerkosten en terugleververgoeding voor 2027 en zet salderen daar uit om deze melding te verwijderen."
+    },
+    "energy_tax_outdated": {
+      "title": "Zet de energiebelasting op de tarieven van 2027",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Zet de energiebelasting op de tarieven van 2027",
+            "description": "Je prijsinstellingen gebruiken nog een energiebelasting of belastingvermindering van vóór 2027. Kosten vanaf 1 januari 2027 worden met dat oude bedrag geboekt totdat je het aanpast.\n\nBevestig om alleen die bedragen te vervangen door de tarieven van 2027: € 0,0880 per kWh, € 0,6163 per m³ en een vermindering van € 519,58 per jaar, exclusief btw. Je andere instellingen en de al geboekte kosten veranderen niet.\n\nControleer ook de tarieven van je leverancier en netbeheerder voor 2027 in de opties."
+          }
+        }
+      }
     }
   },
   "exceptions": {

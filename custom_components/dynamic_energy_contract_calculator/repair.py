@@ -20,6 +20,7 @@ def async_report_issue(
     translation_key: str,
     placeholders: dict[str, str] | None = None,
     severity: IssueSeverity = IssueSeverity.ERROR,
+    is_fixable: bool = False,
 ) -> None:
     """Create a repair issue for this integration."""
     try:
@@ -27,7 +28,7 @@ def async_report_issue(
             hass,
             DOMAIN,
             issue_id,
-            is_fixable=False,
+            is_fixable=is_fixable,
             severity=severity,
             translation_key=translation_key,
             translation_placeholders=placeholders,
