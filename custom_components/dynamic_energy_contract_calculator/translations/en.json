@@ -25,7 +25,7 @@
         "title": "Dynamic Energy Contract Calculator",
         "description": "Configure price settings and load supplier presets. Energy sources are added as sub-entries after setup.",
         "data": {
-          "action": "Select option: Load Preset, Price Settings, or Finish"
+          "action": "Select option: Load Preset, Price Settings, Home Battery, or Finish"
         }
       },
       "load_preset": {
@@ -69,7 +69,26 @@
           "contract_start_date": "Contract start date",
           "reset_on_contract_anniversary": "Reset all meters on contract anniversary"
         }
+      },
+      "home_battery": {
+        "title": "Home battery: storage tax correction",
+        "description": "From 1 January 2027 a supplier may leave grid energy that you only store in a home battery and feed back out of the energy tax. This option estimates that amount. It is off by default and the result is only an estimate.\n\nTaking part is voluntary for suppliers, and your supplier decides what you get. Ask your supplier whether it takes part and whether your battery qualifies: control by a third party may exclude it.\n\nThe electricity sources of this integration must be the meters of your grid connection. If you select several batteries, do not add a sensor that is the total of the others.",
+        "data": {
+          "enabled": "Estimate the storage tax correction",
+          "start_date": "Start date (1 January 2027 or later)",
+          "charge_sensors": "Energy into the battery (cumulative)",
+          "discharge_sensors": "Energy out of the battery (cumulative)",
+          "efficiency": "Energy that comes out again, in % (assumption)",
+          "capacity": "Usable capacity of all batteries in kWh (0 = unknown)",
+          "include_vat": "Include VAT in the correction (assumption)",
+          "include_in_total": "Subtract the estimate from the net energy cost"
+        }
       }
+    },
+    "error": {
+      "start_too_early": "The correction does not exist before 1 January 2027.",
+      "battery_sensor_missing": "Select at least one sensor.",
+      "sensor_used_twice": "This sensor is already used as a grid meter or as the other battery sensor."
     }
   },
   "options": {
@@ -78,7 +97,7 @@
         "title": "Dynamic Energy Contract Calculator",
         "description": "Update price settings and supplier presets. Energy sources are managed as sub-entries.",
         "data": {
-          "action": "Select option: Load Preset, Price Settings, or Finish"
+          "action": "Select option: Load Preset, Price Settings, Home Battery, or Finish"
         }
       },
       "load_preset": {
@@ -122,7 +141,26 @@
           "contract_start_date": "Contract start date",
           "reset_on_contract_anniversary": "Reset all meters on contract anniversary"
         }
+      },
+      "home_battery": {
+        "title": "Home battery: storage tax correction",
+        "description": "From 1 January 2027 a supplier may leave grid energy that you only store in a home battery and feed back out of the energy tax. This option estimates that amount. It is off by default and the result is only an estimate.\n\nTaking part is voluntary for suppliers, and your supplier decides what you get. Ask your supplier whether it takes part and whether your battery qualifies: control by a third party may exclude it.\n\nThe electricity sources of this integration must be the meters of your grid connection. If you select several batteries, do not add a sensor that is the total of the others.",
+        "data": {
+          "enabled": "Estimate the storage tax correction",
+          "start_date": "Start date (1 January 2027 or later)",
+          "charge_sensors": "Energy into the battery (cumulative)",
+          "discharge_sensors": "Energy out of the battery (cumulative)",
+          "efficiency": "Energy that comes out again, in % (assumption)",
+          "capacity": "Usable capacity of all batteries in kWh (0 = unknown)",
+          "include_vat": "Include VAT in the correction (assumption)",
+          "include_in_total": "Subtract the estimate from the net energy cost"
+        }
       }
+    },
+    "error": {
+      "start_too_early": "The correction does not exist before 1 January 2027.",
+      "battery_sensor_missing": "Select at least one sensor.",
+      "sensor_used_twice": "This sensor is already used as a grid meter or as the other battery sensor."
     }
   },
   "config_subentries": {
@@ -250,6 +288,9 @@
       },
       "solar_bonus_total": {
         "name": "Solar Bonus (Total)"
+      },
+      "storage_tax_correction": {
+        "name": "Storage Tax Correction (Estimate)"
       }
     },
     "binary_sensor": {

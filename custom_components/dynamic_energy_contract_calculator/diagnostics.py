@@ -64,6 +64,19 @@ async def async_get_config_entry_diagnostics(
     else:
         data["solar_bonus"] = {"enabled": False}
 
+    storage_tax_tracker = runtime.storage_tax_tracker if runtime is not None else None
+    if storage_tax_tracker:
+        data["storage_tax"] = {
+            "enabled": True,
+            "active": storage_tax_tracker.active,
+            "total_kwh": storage_tax_tracker.total_kwh,
+            "total_euro": storage_tax_tracker.total_euro,
+            "grid_content": storage_tax_tracker.grid_content,
+            "solar_content": storage_tax_tracker.solar_content,
+        }
+    else:
+        data["storage_tax"] = {"enabled": False}
+
     # Add binary sensor states
     binary_sensors = {}
     for state in hass.states.async_all("binary_sensor"):
