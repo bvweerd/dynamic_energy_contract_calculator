@@ -6,20 +6,11 @@ Home Assistant custom integration that calculates electricity and gas costs from
 - Tests: `python -m pytest`
 - Lint, format and types: `pre-commit run --all-files`
 
-## Structure (`custom_components/dynamic_energy_contract_calculator/`)
-- `__init__.py` — setup, unload, migration to config entry version 2 (sources as subentries)
-- `config_flow.py` — config, options and source subentry flows
-- `sensor.py` — sensor platform setup, midnight handler, clean-up of removed sources
-- `entity.py` — `BaseUtilitySensor` (restore, reset) and `DynamicEnergySensor` (books each meter delta)
-- `summary_sensors.py` — fixed costs, totals, solar bonus total
-- `price_sensor.py` — current prices and the forecast attributes
-- `binary_sensor.py` — price positive, solar bonus active
-- `netting.py`, `solar_bonus.py` — trackers with their own storage, shared by the sensors of an entry
-- `contract.py`, `contract_reset.py` — anniversary dates and the yearly reset
-- `const.py` — settings, defaults, presets with their sources, `NETTING_END_DATE`
-- `tariffs.py` — finds energy tax settings from before the new year
-- `repair.py` — creates and clears issues; `repairs.py` — Home Assistant's platform for the fix flows
-- `device_compat.py` — device registry differences between Home Assistant releases
+## Where to look (`custom_components/dynamic_energy_contract_calculator/`)
+- Booking of meter deltas: `entity.py`; the summary and price sensors only add up or display
+- `netting.py` and `solar_bonus.py` are trackers with their own storage, shared by the sensors of an entry
+- `repairs.py` is Home Assistant's platform for fix flows; `repair.py` creates and clears the issues
+- `device_compat.py` hides device registry differences between Home Assistant releases
 
 ## Rules for the calculation
 - All settings and presets exclude VAT
