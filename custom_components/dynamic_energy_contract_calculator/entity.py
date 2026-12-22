@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -11,11 +13,16 @@ from homeassistant.components.sensor import (
     SensorExtraStoredData,
     SensorStateClass,
 )
-from homeassistant.const import UnitOfEnergy
+from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
+    UnitOfEnergy,
+    UnitOfVolume,
+)
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import EnergyConverter, VolumeConverter
 
 from .const import (
     SOLAR_BONUS_BASE_MARKET_PLUS_MARKUP,
@@ -31,8 +38,6 @@ if TYPE_CHECKING:  # pragma: no cover - runtime import would create a cycle
     from .netting import NettingTracker
     from .solar_bonus import SolarBonusTracker
 
-import logging
-
 _LOGGER = logging.getLogger(__name__)
 
 # Seconds to wait before creating an unavailable issue
@@ -40,6 +45,27 @@ UNAVAILABLE_GRACE_SECONDS = 60
 
 PRICE_PROBLEM_UNAVAILABLE = "unavailable"
 PRICE_PROBLEM_INVALID = "invalid"
+
+
+def parse_finite(value: str) -> float:
+    """Parse a sensor state, rejecting "nan" and "inf" with a ValueError.
+
+    float() accepts both, and adding either to a total destroys it for good.
+    """
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"not a finite number: {value}")
+    return number
+
+
+def meter_unit_factor(source_type: str, unit: str | None) -> float:
+    """Return the factor from the meter's unit to kWh (or m³ for gas)."""
+    if source_type == SOURCE_TYPE_GAS:
+        if unit in VolumeConverter.VALID_UNITS:
+            return VolumeConverter.convert(1.0, unit, UnitOfVolume.CUBIC_METERS)
+    elif unit in EnergyConverter.VALID_UNITS:
+        return EnergyConverter.convert(1.0, unit, UnitOfEnergy.KILO_WATT_HOUR)
+    return 1.0
 
 
 def read_price_sum(
@@ -61,7 +87,7 @@ def read_price_sum(
             problems[sensor_id] = PRICE_PROBLEM_UNAVAILABLE
             continue
         try:
-            total += float(state.state)
+            total += parse_finite(state.state)
         except (ValueError, TypeError):
             problems[sensor_id] = PRICE_PROBLEM_INVALID
     if problems or not sensor_ids:
@@ -74,10 +100,12 @@ class DynamicEnergyExtraStoredData(SensorExtraStoredData):
     """Restore data that also keeps the last energy meter reading."""
 
     last_energy: float | None
+    last_energy_unit: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         data = super().as_dict()
         data["last_energy"] = self.last_energy
+        data["last_energy_unit"] = self.last_energy_unit
         return data
 
 
@@ -148,15 +176,24 @@ class BaseUtilitySensor(RestoreSensor):
             except ValueError:
                 self._attr_native_value = 0.0
 
+    def _write_state_if_enabled(self) -> None:
+        """Write the state, unless the entity is disabled in the registry.
+
+        Home Assistant clears hass on a disabled entity; writing its state
+        raises and would stop the reset or midnight run for all others.
+        """
+        if self.hass:
+            self.async_write_ha_state()
+
     async def async_reset(self) -> None:
         """Reset the sensor value to zero."""
         self._attr_native_value = 0.0
-        self.async_write_ha_state()
+        self._write_state_if_enabled()
 
     async def async_set_value(self, value: float) -> None:
         """Set the sensor to a specific value."""
         self._attr_native_value = round(value, 8)
-        self.async_write_ha_state()
+        self._write_state_if_enabled()
 
 
 class DynamicEnergySensor(BaseUtilitySensor):
@@ -213,8 +250,12 @@ class DynamicEnergySensor(BaseUtilitySensor):
         self.price_settings = price_settings
         self._netting_tracker = netting_tracker
         self._solar_bonus_tracker = solar_bonus_tracker
+        # Last meter reading, in the meter's own unit
         self._last_energy: float | None = None
-        self._last_updated = dt_util.now()
+        self._last_energy_unit: str | None = None
+        # Reading before the meter last dropped, until the next reading shows
+        # whether the drop was a reset or a glitch
+        self._reading_before_drop: float | None = None
         self._energy_unavailable_since: datetime | None = None
         self._price_unavailable_since: datetime | None = None
 
@@ -238,7 +279,10 @@ class DynamicEnergySensor(BaseUtilitySensor):
     def extra_restore_state_data(self) -> DynamicEnergyExtraStoredData:
         """Keep the meter baseline so a restart does not drop the next delta."""
         return DynamicEnergyExtraStoredData(
-            self.native_value, self.native_unit_of_measurement, self._last_energy
+            self.native_value,
+            self.native_unit_of_measurement,
+            self._last_energy,
+            self._last_energy_unit,
         )
 
     @property
@@ -248,6 +292,39 @@ class DynamicEnergySensor(BaseUtilitySensor):
             and self.source_type == SOURCE_TYPE_CONSUMPTION
             and self.mode == "profit_total"
         )
+
+    def _measure_delta(self, reading: float, unit: str | None) -> float:
+        """Return the kWh or m³ since the last booked reading.
+
+        The baseline only moves here for a first reading, a reset or a unit
+        change; async_update advances it once the delta has been booked.
+        """
+        unit = unit or self._last_energy_unit
+        factor = meter_unit_factor(self.source_type, unit)
+        if self._last_energy is not None and unit != self._last_energy_unit:
+            if self._last_energy_unit is not None:
+                self._last_energy *= (
+                    meter_unit_factor(self.source_type, self._last_energy_unit) / factor
+                )
+            self._reading_before_drop = None
+        self._last_energy_unit = unit
+
+        if self._last_energy is None:
+            self._last_energy = reading
+            return 0.0
+        if reading < self._last_energy:
+            # Meter reset: measure from the new value. Remember the old one,
+            # because some meters briefly report 0 and then recover.
+            if self._reading_before_drop is None:
+                self._reading_before_drop = self._last_energy
+            self._last_energy = reading
+            return 0.0
+        if reading > self._last_energy and self._reading_before_drop is not None:
+            if reading >= self._reading_before_drop:
+                # Back at the old level in one step: a glitch, not a reset
+                self._last_energy = self._reading_before_drop
+            self._reading_before_drop = None
+        return (reading - self._last_energy) * factor
 
     async def async_update(self) -> None:
         _LOGGER.debug(
@@ -296,7 +373,7 @@ class DynamicEnergySensor(BaseUtilitySensor):
             self._energy_unavailable_since = None
 
         try:
-            current_energy = float(energy_state.state)
+            current_energy = parse_finite(energy_state.state)
         except ValueError:
             self._attr_available = False
             if self._energy_unavailable_since is None:
@@ -315,16 +392,9 @@ class DynamicEnergySensor(BaseUtilitySensor):
                 )
             return
 
-        delta = 0.0
-        if self._last_energy is not None:
-            delta = current_energy - self._last_energy
-            if delta < 0:
-                # Meter reset: re-baseline so future deltas are measured from
-                # the new meter value.
-                delta = 0.0
-                self._last_energy = current_energy
-        else:
-            self._last_energy = current_energy
+        delta = self._measure_delta(
+            current_energy, energy_state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        )
 
         _LOGGER.debug(
             "Current energy=%s, Last energy=%s, Delta=%s",
@@ -578,7 +648,9 @@ class DynamicEnergySensor(BaseUtilitySensor):
 
         last_extra_data = await self.async_get_last_extra_data()
         if last_extra_data is not None:
-            last_energy = last_extra_data.as_dict().get("last_energy")
+            stored = last_extra_data.as_dict()
+            last_energy = stored.get("last_energy")
+            self._last_energy_unit = stored.get("last_energy_unit")
             try:
                 self._last_energy = (
                     float(last_energy) if last_energy is not None else None

@@ -123,6 +123,11 @@ async def _get_energy_sensors(
     )
 
 
+def _with_configured(available: list[str], configured: list[str]) -> list[str]:
+    """Return *available* plus the configured sensors missing from it."""
+    return [*available, *(s for s in dict.fromkeys(configured) if s not in available)]
+
+
 def _apply_preset(
     price_settings: dict[str, Any], preset: dict[str, Any]
 ) -> dict[str, Any]:
@@ -159,6 +164,11 @@ def _build_price_settings_schema(
     current_price_sensor_gas = price_settings.get(CONF_PRICE_SENSOR_GAS, [])
     if isinstance(current_price_sensor_gas, str):
         current_price_sensor_gas = [current_price_sensor_gas]
+    # A configured sensor that is not loaded right now must stay selectable;
+    # without it the form cannot be submitted.
+    all_prices = _with_configured(
+        all_prices, [*current_price_sensor, *current_price_sensor_gas]
+    )
 
     schema_fields: dict[Any, Any] = {
         vol.Required(CONF_PRICE_SENSOR, default=current_price_sensor): selector(
@@ -199,9 +209,10 @@ def _build_price_settings_schema(
                 )
             elif key == "contract_start_date":
                 if current and current != "":
-                    schema_fields[vol.Optional(key, default=current)] = selector(
-                        {"date": {}}
-                    )
+                    # A default would come back when the user clears the field
+                    schema_fields[
+                        vol.Optional(key, description={"suggested_value": current})
+                    ] = selector({"date": {}})
                 else:
                     schema_fields[vol.Optional(key)] = selector({"date": {}})
             else:
@@ -439,7 +450,10 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
                 },
             )
 
-        all_sensors = await _get_energy_sensors(self.hass, existing_source_type)
+        all_sensors = _with_configured(
+            await _get_energy_sensors(self.hass, existing_source_type),
+            existing_sources,
+        )
 
         return self.async_show_form(
             step_id="reconfigure",

@@ -4,6 +4,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dynamic_energy_contract_calculator.config_flow import (
     DynamicEnergyCalculatorOptionsFlowHandler,
+    _build_price_settings_schema,
 )
 from custom_components.dynamic_energy_contract_calculator.const import (
     CONF_PRICE_SETTINGS,
@@ -98,3 +99,17 @@ async def test_options_flow_reads_existing_price_settings(hass: HomeAssistant):
     )
     flow = DynamicEnergyCalculatorOptionsFlowHandler(entry)
     assert flow.price_settings["vat_percentage"] == 21.0
+
+
+async def test_configured_but_missing_sensors_stay_selectable(hass: HomeAssistant):
+    """A price sensor that is not loaded must not block saving the form."""
+    schema = _build_price_settings_schema(
+        {"price_sensor": ["sensor.gone"], "contract_start_date": "2025-05-01"}, []
+    )
+    result = schema({"contract_start_date": "2025-05-01"})
+    assert result["price_sensor"] == ["sensor.gone"]
+
+
+async def test_contract_start_date_can_be_cleared(hass: HomeAssistant):
+    schema = _build_price_settings_schema({"contract_start_date": "2025-05-01"}, [])
+    assert "contract_start_date" not in schema({})

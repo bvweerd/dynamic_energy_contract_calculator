@@ -43,8 +43,8 @@
           "per_unit_supplier_electricity_markup": "Electricity markup per kWh",
           "per_unit_supplier_electricity_production_markup": "Electricity production compensation per kWh",
           "production_price_include_vat": "Apply VAT to production price",
-          "netting_enabled": "Enable netting (salderingsregeling)",
-          "average_prices_to_hourly": "Average quarter-hour prices to hourly",
+          "netting_enabled": "Enable netting (salderingsregeling, until 31 December 2026)",
+          "average_prices_to_hourly": "Average quarter-hour prices to hourly (current price sensors only)",
           "per_unit_government_electricity_tax": "Electricity tax per kWh",
           "vat_percentage": "VAT percentage",
           "per_day_grid_operator_electricity_connection_fee": "Electricity connection fee per day",
@@ -92,8 +92,8 @@
           "per_unit_supplier_electricity_markup": "Electricity markup per kWh",
           "per_unit_supplier_electricity_production_markup": "Electricity production compensation per kWh",
           "production_price_include_vat": "Apply VAT to production price",
-          "netting_enabled": "Enable netting (salderingsregeling)",
-          "average_prices_to_hourly": "Average quarter-hour prices to hourly",
+          "netting_enabled": "Enable netting (salderingsregeling, until 31 December 2026)",
+          "average_prices_to_hourly": "Average quarter-hour prices to hourly (current price sensors only)",
           "per_unit_government_electricity_tax": "Electricity tax per kWh",
           "vat_percentage": "VAT percentage",
           "per_day_grid_operator_electricity_connection_fee": "Electricity connection fee per day",
@@ -201,28 +201,62 @@
   },
   "entity": {
     "sensor": {
-      "kwh_total": {"name": "Total kWh"},
-      "cost_total": {"name": "Total Cost"},
-      "profit_total": {"name": "Total Profit"},
-      "kwh_during_cost_total": {"name": "kWh During Cost"},
-      "kwh_during_profit_total": {"name": "kWh During Profit"},
-      "m3_total": {"name": "Total m³"},
-      "daily_electricity_cost_total": {"name": "Electricity Contract Fixed Costs (Total)"},
-      "daily_gas_cost_total": {"name": "Gas Contract Fixed Costs (Total)"},
-      "net_total_cost": {"name": "Net Energy Cost (Total)"},
-      "total_energy_cost": {"name": "Energy Contract Cost (Total)"},
-      "current_consumption_price": {"name": "Current Consumption Price"},
-      "current_production_price": {"name": "Current Production Price"},
-      "current_gas_consumption_price": {"name": "Current Gas Consumption Price"},
-      "solar_bonus_total": {"name": "Solar Bonus (Total)"}
+      "kwh_total": {
+        "name": "Total kWh"
+      },
+      "cost_total": {
+        "name": "Total Cost"
+      },
+      "profit_total": {
+        "name": "Total Profit"
+      },
+      "kwh_during_cost_total": {
+        "name": "kWh During Cost"
+      },
+      "kwh_during_profit_total": {
+        "name": "kWh During Profit"
+      },
+      "m3_total": {
+        "name": "Total m³"
+      },
+      "daily_electricity_cost_total": {
+        "name": "Electricity Contract Fixed Costs (Total)"
+      },
+      "daily_gas_cost_total": {
+        "name": "Gas Contract Fixed Costs (Total)"
+      },
+      "net_total_cost": {
+        "name": "Net Energy Cost (Total)"
+      },
+      "total_energy_cost": {
+        "name": "Energy Contract Cost (Total)"
+      },
+      "current_consumption_price": {
+        "name": "Current Consumption Price"
+      },
+      "current_production_price": {
+        "name": "Current Production Price"
+      },
+      "current_gas_consumption_price": {
+        "name": "Current Gas Consumption Price"
+      },
+      "solar_bonus_total": {
+        "name": "Solar Bonus (Total)"
+      }
     },
     "binary_sensor": {
-      "solar_bonus_active": {"name": "Solar Bonus Active"},
-      "production_price_positive": {"name": "Production Price Positive"},
-      "delivery_price_positive": {"name": "Delivery Price Positive"}
+      "solar_bonus_active": {
+        "name": "Solar Bonus Active"
+      },
+      "production_price_positive": {
+        "name": "Production Price Positive"
+      },
+      "delivery_price_positive": {
+        "name": "Delivery Price Positive"
+      }
     }
   },
-    "issues": {
+  "issues": {
     "energy_source_unavailable": {
       "title": "Energy source unavailable",
       "description": "Energy sensor {sensor} is unavailable or has invalid data."
@@ -230,6 +264,15 @@
     "price_sensor_unavailable": {
       "title": "Price sensor unavailable",
       "description": "Price sensor {sensor} is unavailable or has invalid data."
+    },
+    "netting_ended": {
+      "title": "Netting (salderingsregeling) has ended",
+      "description": "The Dutch netting scheme ended on 1 January 2027. The integration has stopped netting: consumption is charged energy tax in full and feed-in earns no tax credit. Costs booked before that date are unchanged.\n\nCheck your energy tax, tax rebate, grid fees and feed-in compensation for 2027 in the integration's options, and turn off netting there to remove this message."
+    }
+  },
+  "exceptions": {
+    "unknown_entity": {
+      "message": "Not a sensor of this integration: {entity_ids}"
     }
   }
 }

@@ -43,8 +43,8 @@
           "per_unit_supplier_electricity_markup": "Opslag elektriciteit per kWh",
           "per_unit_supplier_electricity_production_markup": "Terugleververgoeding per kWh",
           "production_price_include_vat": "BTW toepassen op terugleverprijs",
-          "netting_enabled": "Salderingsregeling inschakelen",
-          "average_prices_to_hourly": "Kwartierprijzen middelen naar uurprijzen",
+          "netting_enabled": "Salderingsregeling inschakelen (tot en met 31 december 2026)",
+          "average_prices_to_hourly": "Gemiddelde van kwartierprijzen per uur (alleen de sensoren voor de actuele prijs)",
           "per_unit_government_electricity_tax": "Belasting elektriciteit per kWh",
           "vat_percentage": "BTW-percentage",
           "per_day_grid_operator_electricity_connection_fee": "Aansluitkosten elektriciteit per dag",
@@ -92,8 +92,8 @@
           "per_unit_supplier_electricity_markup": "Opslag elektriciteit per kWh",
           "per_unit_supplier_electricity_production_markup": "Terugleververgoeding per kWh",
           "production_price_include_vat": "BTW toepassen op terugleverprijs",
-          "netting_enabled": "Salderingsregeling inschakelen",
-          "average_prices_to_hourly": "Kwartierprijzen middelen naar uurprijzen",
+          "netting_enabled": "Salderingsregeling inschakelen (tot en met 31 december 2026)",
+          "average_prices_to_hourly": "Gemiddelde van kwartierprijzen per uur (alleen de sensoren voor de actuele prijs)",
           "per_unit_government_electricity_tax": "Belasting elektriciteit per kWh",
           "vat_percentage": "BTW-percentage",
           "per_day_grid_operator_electricity_connection_fee": "Aansluitkosten elektriciteit per dag",
@@ -264,6 +264,15 @@
     "price_sensor_unavailable": {
       "title": "Prijssensor niet beschikbaar",
       "description": "Prijssensor {sensor} is niet beschikbaar of ongeldig."
+    },
+    "netting_ended": {
+      "title": "De salderingsregeling is beëindigd",
+      "description": "De salderingsregeling is op 1 januari 2027 gestopt. De integratie saldeert niet meer: over verbruik wordt de volledige energiebelasting gerekend en teruglevering levert geen belastingvoordeel meer op. Kosten van vóór die datum zijn niet gewijzigd.\n\nControleer in de opties van de integratie de energiebelasting, belastingvermindering, netbeheerkosten en terugleververgoeding voor 2027 en zet salderen daar uit om deze melding te verwijderen."
+    }
+  },
+  "exceptions": {
+    "unknown_entity": {
+      "message": "Geen sensor van deze integratie: {entity_ids}"
     }
   }
 }
