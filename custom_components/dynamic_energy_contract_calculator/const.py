@@ -184,8 +184,9 @@ PRESET_GREENCHOICE_GAS_2026 = {
     "per_day_government_electricity_tax_rebate": 0.0,
     "per_unit_supplier_gas_markup": 0.41050,  # €0.49671 incl. VAT / 1.21
     "per_unit_government_gas_tax": 0.60066,  # €0.7268 incl. VAT / 1.21
-    "per_day_grid_operator_gas_connection_fee": 0.22249,  # €0.26921 incl. VAT / 1.21
-    "per_day_supplier_gas_standing_charge": 0.43860,  # €0.53071 incl. VAT / 1.21
+    "per_day_grid_operator_gas_connection_fee": 0.43860,  # €0.53071 incl. VAT / 1.21
+    # €0.26921 incl. VAT / 1.21: Greenchoice's fixed supply cost of €98.26 per year
+    "per_day_supplier_gas_standing_charge": 0.22249,
     "vat_percentage": 21.0,
     "production_price_include_vat": True,
     "netting_enabled": False,
