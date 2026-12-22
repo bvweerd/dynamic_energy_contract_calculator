@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from homeassistant.components.repairs import (
-    ConfirmRepairFlow,
-    RepairsFlow,
-    RepairsFlowResult,
-)
+from typing import TYPE_CHECKING
+
+from homeassistant.components.repairs import ConfirmRepairFlow, RepairsFlow
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_PRICE_SETTINGS, DOMAIN
 from .tariffs import energy_tax_updates
+
+if TYPE_CHECKING:
+    # Not in the oldest Home Assistant release this integration supports
+    from homeassistant.components.repairs import RepairsFlowResult
 
 
 class EnergyTaxRepairFlow(ConfirmRepairFlow):
