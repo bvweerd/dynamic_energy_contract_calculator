@@ -61,6 +61,10 @@ SOLAR_BONUS_LIMIT_PERIOD_OPTIONS = [
     SOLAR_BONUS_LIMIT_CONTRACT_YEAR,
 ]
 
+# A maximum in euros replaces NextEnergy's kWh limit from this day. A contract
+# year that started earlier gets the maximum pro rata, per day out of 365.
+SOLAR_BONUS_EURO_LIMIT_START = date(2027, 1, 1)
+
 PRICE_SETTINGS_KEYS = [
     "per_unit_supplier_electricity_markup",
     "per_unit_supplier_electricity_production_markup",
@@ -84,6 +88,10 @@ PRICE_SETTINGS_KEYS = [
     "solar_bonus_start_hour",
     "solar_bonus_end_hour",
     "solar_bonus_limit_period",
+    "solar_bonus_annual_euro_limit",
+    "solar_bonus_limits_production_markup",
+    "solar_bonus_solar_only",
+    "other_feed_in_device",
     "contract_start_date",
     "reset_on_contract_anniversary",
 ]
@@ -111,8 +119,24 @@ DEFAULT_PRICE_SETTINGS = {
     "solar_bonus_start_hour": 6.0,
     "solar_bonus_end_hour": 22.0,
     "solar_bonus_limit_period": SOLAR_BONUS_LIMIT_CALENDAR_YEAR,
+    # In euros, 0 for no maximum
+    "solar_bonus_annual_euro_limit": 0.0,
+    # Pay the production markup only for the kWh the solar bonus covers
+    "solar_bonus_limits_production_markup": False,
+    # No bonus at all when other_feed_in_device is set
+    "solar_bonus_solar_only": False,
+    # The user has a battery, a car that feeds back or a wind turbine
+    "other_feed_in_device": False,
     "contract_start_date": "",
     "reset_on_contract_anniversary": False,
+}
+
+# Extra terms that only the 2027 contracts have. Every preset with a solar bonus
+# sets all three, so that loading another supplier's preset clears them.
+_NO_2027_BONUS_TERMS = {
+    "solar_bonus_annual_euro_limit": 0.0,
+    "solar_bonus_limits_production_markup": False,
+    "solar_bonus_solar_only": False,
 }
 
 # Preset configurations for common suppliers
@@ -144,6 +168,7 @@ PRESET_ZONNEPLAN_2026 = {
     "solar_bonus_start_hour": 6.0,
     "solar_bonus_end_hour": 22.0,
     "solar_bonus_limit_period": SOLAR_BONUS_LIMIT_CALENDAR_YEAR,
+    **_NO_2027_BONUS_TERMS,
     "reset_on_contract_anniversary": True,
 }
 
@@ -197,6 +222,7 @@ PRESET_NEXTENERGY_2026 = {
     "solar_bonus_start_hour": 6.0,
     "solar_bonus_end_hour": 22.0,
     "solar_bonus_limit_period": SOLAR_BONUS_LIMIT_CONTRACT_YEAR,
+    **_NO_2027_BONUS_TERMS,
     "reset_on_contract_anniversary": True,
 }
 
@@ -223,8 +249,10 @@ OUTDATED_ENERGY_TAX: dict[str, tuple[float, ...]] = {
 
 # Zonneplan 2027: only what Zonneplan has published for 2027, on
 # https://www.zonneplan.nl/energie/wijzigingen-in-onze-productvoorwaarden-2027
-# The purchase allowance, standing charge and grid fees are left out, so they
-# keep the user's own values.
+# and https://www.zonneplan.nl/energie/zonnebonus. The purchase allowance is now
+# part of the bonus: from sunrise to sunset, up to 7,500 kWh. Only the 10% also
+# needs a positive price. The amount of the allowance, the standing charge and
+# the grid fees are left out, so they keep the user's own values.
 PRESET_ZONNEPLAN_2027 = {
     "per_unit_government_electricity_tax": PRESET_ENERGY_TAX_2027[
         "per_unit_government_electricity_tax"
@@ -242,6 +270,37 @@ PRESET_ZONNEPLAN_2027 = {
     "solar_bonus_base": SOLAR_BONUS_BASE_MARKET_PLUS_MARKUP,
     "solar_bonus_window_mode": SOLAR_BONUS_WINDOW_SUNRISE_SUNSET,
     "solar_bonus_limit_period": SOLAR_BONUS_LIMIT_CALENDAR_YEAR,
+    "solar_bonus_annual_euro_limit": 0.0,
+    "solar_bonus_limits_production_markup": True,
+    "solar_bonus_solar_only": False,
+}
+
+# NextEnergy 2027: articles 10.2 to 10.7 of the product terms of 30 November 2026,
+# linked from https://www.nextenergy.nl/meer-info/voorwaarden, summarised on
+# https://www.nextenergy.nl/2027. The bonus percentage is in the customer's own
+# contract; 50% is what NextEnergy advertises. A different maximum in the contract
+# takes precedence over the 75 euros. The sales fee on feed-in is not published.
+PRESET_NEXTENERGY_2027 = {
+    "per_unit_government_electricity_tax": PRESET_ENERGY_TAX_2027[
+        "per_unit_government_electricity_tax"
+    ],
+    "per_day_government_electricity_tax_rebate": PRESET_ENERGY_TAX_2027[
+        "per_day_government_electricity_tax_rebate"
+    ],
+    "netting_enabled": False,
+    "average_prices_to_hourly": False,
+    "solar_bonus_enabled": True,
+    "solar_bonus_percentage": 50.0,
+    "solar_bonus_annual_kwh_limit": 1_000_000.0,  # no longer a limit in kWh
+    "solar_bonus_base": SOLAR_BONUS_BASE_MARKET_ONLY,
+    "solar_bonus_window_mode": SOLAR_BONUS_WINDOW_FIXED_HOURS,
+    "solar_bonus_start_hour": 6.0,
+    "solar_bonus_end_hour": 22.0,
+    "solar_bonus_limit_period": SOLAR_BONUS_LIMIT_CONTRACT_YEAR,
+    "solar_bonus_annual_euro_limit": 75.0,
+    "solar_bonus_limits_production_markup": False,
+    "solar_bonus_solar_only": True,
+    "reset_on_contract_anniversary": True,
 }
 
 # Grid operator fees for 2027 in € per year, excluding VAT, as set by the ACM:
@@ -282,6 +341,7 @@ SUPPLIER_PRESETS: dict[str, dict[str, Any]] = {
     "greenchoice_gas_2026": PRESET_GREENCHOICE_GAS_2026,
     "energy_tax_2027": PRESET_ENERGY_TAX_2027,
     "zonneplan_2027": PRESET_ZONNEPLAN_2027,
+    "nextenergy_2027": PRESET_NEXTENERGY_2027,
 }
 for _operator, (_electricity, _gas) in GRID_FEES_2027.items():
     SUPPLIER_PRESETS[f"grid_{_operator}_electricity_2027"] = {

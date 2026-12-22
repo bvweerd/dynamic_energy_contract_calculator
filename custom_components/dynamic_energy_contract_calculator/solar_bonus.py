@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Mapping
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
@@ -16,6 +16,7 @@ from .const import (
     DOMAIN,
     SOLAR_BONUS_BASE_MARKET_ONLY,
     SOLAR_BONUS_BASE_MARKET_PLUS_MARKUP,
+    SOLAR_BONUS_EURO_LIMIT_START,
     SOLAR_BONUS_LIMIT_CALENDAR_YEAR,
     SOLAR_BONUS_LIMIT_CONTRACT_YEAR,
     SOLAR_BONUS_STORAGE_KEY_PREFIX,
@@ -27,6 +28,41 @@ from .const import (
 from .contract import latest_anniversary, next_anniversary, parse_contract_date
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def solar_bonus_void(price_settings: Mapping[str, Any]) -> bool:
+    """Return whether another feeding device rules out the bonus altogether."""
+    return bool(
+        price_settings.get("solar_bonus_solar_only", False)
+        and price_settings.get("other_feed_in_device", False)
+    )
+
+
+def markup_follows_bonus(price_settings: Mapping[str, Any]) -> bool:
+    """Return whether the production markup has the window and kWh limit too."""
+    return bool(
+        price_settings.get("solar_bonus_enabled", False)
+        and price_settings.get("solar_bonus_limits_production_markup", False)
+    )
+
+
+def kwh_limit_reached(
+    tracker: SolarBonusTracker, price_settings: Mapping[str, Any]
+) -> bool:
+    """Return whether the kWh limit of this period is used up."""
+    return tracker.limit_reached(
+        price_settings.get("solar_bonus_annual_kwh_limit", 7500.0)
+    )
+
+
+def bonus_exhausted(
+    tracker: SolarBonusTracker, price_settings: Mapping[str, Any]
+) -> bool:
+    """Return whether no bonus can be earned for the rest of this period."""
+    euro_limit = price_settings.get("solar_bonus_annual_euro_limit", 0.0)
+    return kwh_limit_reached(tracker, price_settings) or (
+        euro_limit > 0 and tracker.remaining_euro(euro_limit) == 0
+    )
 
 
 class SolarBonusTracker:
@@ -53,6 +89,11 @@ class SolarBonusTracker:
         self._current_contract_year_start: date | None = None
         self._year_production_kwh: float = 0.0
         self._total_bonus_euro: float = 0.0
+        # The part of the total that counts towards a maximum in euros. Counted
+        # whether or not a maximum is set, so one can be set later in the year.
+        self._limited_bonus_euro: float = 0.0
+        # Per meter: the last booked reading and the kWh that earned the markup
+        self._booked_markup: dict[str, tuple[datetime, float, float]] = {}
 
         self._current_contract_year_start = self._get_current_period_start()
 
@@ -67,6 +108,9 @@ class SolarBonusTracker:
                 )
                 self._total_bonus_euro = float(
                     initial_state.get("total_bonus_euro", 0.0)
+                )
+                self._limited_bonus_euro = float(
+                    initial_state.get("limited_bonus_euro", 0.0)
                 )
 
     def _get_current_period_start(self) -> date | None:
@@ -135,8 +179,70 @@ class SolarBonusTracker:
             listener()
 
     def limit_reached(self, annual_limit_kwh: float) -> bool:
-        """Return whether no bonus can be earned for the rest of this period."""
+        """Return whether the kWh limit of this period is used up."""
         return self._year_production_kwh >= annual_limit_kwh
+
+    def remaining_euro(self, annual_limit_euro: float) -> float | None:
+        """Return the bonus left under the maximum in euros, None if unlimited."""
+        today = dt_util.now().date()
+        if annual_limit_euro <= 0 or today < SOLAR_BONUS_EURO_LIMIT_START:
+            return None
+        start = self._get_current_period_start() or today
+        if (
+            self._limit_period == SOLAR_BONUS_LIMIT_CONTRACT_YEAR
+            and self._contract_start_date
+        ):
+            end = next_anniversary(self._contract_start_date, today)
+        else:
+            end = date(today.year + 1, 1, 1)
+        days = (end - max(start, SOLAR_BONUS_EURO_LIMIT_START)).days
+        limit = annual_limit_euro * min(1.0, days / 365)
+        booked = (
+            self._limited_bonus_euro
+            if start == self._current_contract_year_start
+            else 0
+        )
+        remaining = limit - booked
+        return remaining if remaining > 1e-6 else 0.0
+
+    def markup_kwh(
+        self,
+        source_id: str,
+        reading_time: datetime,
+        delta_kwh: float,
+        price_settings: Mapping[str, Any],
+    ) -> float:
+        """Return how many of *delta_kwh* earn the production markup right now.
+
+        Only for markup_follows_bonus(). All sensors of a meter ask this for the
+        same delta, before and after the profit sensor books it with
+        async_calculate_bonus, and must get the same answer.
+        """
+        booked = self._booked_markup.get(source_id)
+        if booked is not None and booked[:2] == (reading_time, delta_kwh):
+            return booked[2]
+        if not self.is_in_configured_window(price_settings):
+            return 0.0
+        used = self._year_production_kwh
+        if self._get_current_period_start() != self._current_contract_year_start:
+            used = 0.0
+        limit = price_settings.get("solar_bonus_annual_kwh_limit", 7500.0)
+        return float(min(delta_kwh, max(0.0, limit - used)))
+
+    def remember_markup_kwh(
+        self, source_id: str, reading_time: datetime, delta_kwh: float, kwh: float
+    ) -> None:
+        """Keep the answer of markup_kwh for the sensors that update later."""
+        if delta_kwh > 0:
+            self._booked_markup[source_id] = (reading_time, delta_kwh, kwh)
+
+    def markup_paid_now(self, price_settings: Mapping[str, Any]) -> bool:
+        """Return whether a kWh fed in right now earns the production markup."""
+        if not markup_follows_bonus(price_settings):
+            return True
+        return self.is_in_configured_window(price_settings) and not kwh_limit_reached(
+            self, price_settings
+        )
 
     @property
     def year_production_kwh(self) -> float:
@@ -182,6 +288,16 @@ class SolarBonusTracker:
             return bool(int(start_hour) <= hour < int(end_hour))
         return self.is_daylight()
 
+    def is_in_configured_window(self, price_settings: Mapping[str, Any]) -> bool:
+        """Check the bonus window of the given price settings."""
+        return self.is_in_bonus_window(
+            price_settings.get(
+                "solar_bonus_window_mode", SOLAR_BONUS_WINDOW_SUNRISE_SUNSET
+            ),
+            price_settings.get("solar_bonus_start_hour", 6.0),
+            price_settings.get("solar_bonus_end_hour", 22.0),
+        )
+
     async def async_calculate_bonus(
         self,
         delta_kwh: float,
@@ -193,6 +309,9 @@ class SolarBonusTracker:
         window_mode: str = SOLAR_BONUS_WINDOW_SUNRISE_SUNSET,
         start_hour: float = 6.0,
         end_hour: float = 22.0,
+        annual_limit_euro: float = 0.0,
+        limits_markup: bool = False,
+        void: bool = False,
     ) -> tuple[float, float]:
         """
         Calculate solar bonus for production delta.
@@ -208,9 +327,13 @@ class SolarBonusTracker:
             window_mode: Sunrise-to-sunset or a fixed clock-hour window
             start_hour: First hour of a fixed window (inclusive)
             end_hour: Hour the fixed window ends (exclusive)
+            annual_limit_euro: Maximum bonus per period in euros, 0 for none
+            limits_markup: The kWh also earn the production markup, so they
+                count towards the limit without a bonus too
+            void: Pay no bonus
 
         Returns:
-            Tuple of (bonus amount in euro, eligible kWh for this delta)
+            Tuple of (bonus amount in euro, kWh counted towards the limit)
         """
         async with self._lock:
             # Reset the counter when we roll into a new limit period
@@ -219,6 +342,7 @@ class SolarBonusTracker:
                 self._current_contract_year_start = current_period_start
                 self._year_production_kwh = 0.0
                 self._total_bonus_euro = 0.0
+                self._limited_bonus_euro = 0.0
                 await self._async_save_state()
                 self._notify_listeners()
 
@@ -238,7 +362,9 @@ class SolarBonusTracker:
                 base_compensation = base_price
             else:
                 base_compensation = base_price + production_markup
-            if base_compensation <= 0:
+            remaining_euro = self.remaining_euro(annual_limit_euro)
+            earns_bonus = base_compensation > 0 and not void and remaining_euro != 0
+            if not earns_bonus and not limits_markup:
                 return 0.0, 0.0
 
             # Only kWh that actually earn the bonus count towards the annual
@@ -249,7 +375,9 @@ class SolarBonusTracker:
             # per contract jaar". Both phrase the limit as a cap on bonus, not
             # on feed-in, and that is also the reading that favours the user.
             # Counting gross feed-in instead would only mean reaching the cap
-            # sooner, and would apply to both suppliers alike.
+            # sooner, and would apply to both suppliers alike. When the limit
+            # also covers the production markup, every kWh inside the window
+            # earns that markup and therefore counts.
             remaining_eligible_kwh = annual_limit_kwh - self._year_production_kwh
             if remaining_eligible_kwh <= 0:
                 return 0.0, 0.0
@@ -258,11 +386,21 @@ class SolarBonusTracker:
             eligible_kwh = min(delta_kwh, remaining_eligible_kwh)
 
             # Calculate bonus: percentage of (base_price + markup) for eligible kWh
-            bonus_amount = eligible_kwh * base_compensation * (bonus_percentage / 100.0)
+            bonus_amount = 0.0
+            if earns_bonus:
+                bonus_amount = (
+                    eligible_kwh * base_compensation * (bonus_percentage / 100.0)
+                )
+            if remaining_euro is not None and bonus_amount > remaining_euro:
+                if not limits_markup:
+                    eligible_kwh *= remaining_euro / bonus_amount
+                bonus_amount = remaining_euro
 
             # Update tracking
             self._year_production_kwh += eligible_kwh
             self._total_bonus_euro += bonus_amount
+            if dt_util.now().date() >= SOLAR_BONUS_EURO_LIMIT_START:
+                self._limited_bonus_euro += bonus_amount
 
             await self._async_save_state()
             self._notify_listeners()
@@ -274,6 +412,7 @@ class SolarBonusTracker:
         async with self._lock:
             self._year_production_kwh = 0.0
             self._total_bonus_euro = 0.0
+            self._limited_bonus_euro = 0.0
             self._current_contract_year_start = self._get_current_period_start()
             await self._async_save_state()
         self._notify_listeners()
@@ -287,6 +426,7 @@ class SolarBonusTracker:
             ),
             "year_production_kwh": self._year_production_kwh,
             "total_bonus_euro": self._total_bonus_euro,
+            "limited_bonus_euro": self._limited_bonus_euro,
         }
 
     async def _async_save_state(self) -> None:

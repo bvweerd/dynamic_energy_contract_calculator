@@ -30,7 +30,7 @@
       },
       "load_preset": {
         "title": "Load Supplier Preset",
-        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. 'NextEnergy 2026' carries the Zonnebonus terms only, because NextEnergy does not publish its supply tariffs. Choose 'None' to keep current settings. 'Energy Tax 2027' sets only the government energy tax and rebate. The 'Grid ... 2027' presets set only the grid operator fee, for electricity up to 3x25A or for gas up to a G6 meter and 500 to 4,000 m³ per year. Do not load a 2027 preset before 1 January 2027.",
+        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. The NextEnergy presets do not contain supply tariffs, because NextEnergy does not publish them. Choose 'None' to keep current settings. 'Energy Tax 2027' sets only the government energy tax and rebate. The 'Grid ... 2027' presets set only the grid operator fee, for electricity up to 3x25A or for gas up to a G6 meter and 500 to 4,000 m³ per year. Do not load a 2027 preset before 1 January 2027.",
         "data": {
           "supplier_preset": "Supplier preset"
         }
@@ -62,6 +62,10 @@
           "solar_bonus_start_hour": "Solar bonus start hour (fixed window only, NextEnergy 6)",
           "solar_bonus_end_hour": "Solar bonus end hour (fixed window only, NextEnergy 22)",
           "solar_bonus_limit_period": "Solar bonus limit period",
+          "solar_bonus_annual_euro_limit": "Solar bonus maximum per year in €, counted from 2027 (0 = none, NextEnergy 75)",
+          "solar_bonus_limits_production_markup": "Pay the production compensation only within the solar bonus window and kWh limit (Zonneplan from 2027)",
+          "solar_bonus_solar_only": "No solar bonus with a battery, V2G car or wind turbine (NextEnergy from 2027)",
+          "other_feed_in_device": "I have a battery, a car that feeds back (V2G) or a wind turbine",
           "contract_start_date": "Contract start date",
           "reset_on_contract_anniversary": "Reset all meters on contract anniversary"
         }
@@ -79,7 +83,7 @@
       },
       "load_preset": {
         "title": "Load Supplier Preset",
-        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. 'NextEnergy 2026' carries the Zonnebonus terms only, because NextEnergy does not publish its supply tariffs. Choose 'None' to keep current settings. 'Energy Tax 2027' sets only the government energy tax and rebate. The 'Grid ... 2027' presets set only the grid operator fee, for electricity up to 3x25A or for gas up to a G6 meter and 500 to 4,000 m³ per year. Do not load a 2027 preset before 1 January 2027.",
+        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. The NextEnergy presets do not contain supply tariffs, because NextEnergy does not publish them. Choose 'None' to keep current settings. 'Energy Tax 2027' sets only the government energy tax and rebate. The 'Grid ... 2027' presets set only the grid operator fee, for electricity up to 3x25A or for gas up to a G6 meter and 500 to 4,000 m³ per year. Do not load a 2027 preset before 1 January 2027.",
         "data": {
           "supplier_preset": "Supplier preset"
         }
@@ -111,6 +115,10 @@
           "solar_bonus_start_hour": "Solar bonus start hour (fixed window only, NextEnergy 6)",
           "solar_bonus_end_hour": "Solar bonus end hour (fixed window only, NextEnergy 22)",
           "solar_bonus_limit_period": "Solar bonus limit period",
+          "solar_bonus_annual_euro_limit": "Solar bonus maximum per year in €, counted from 2027 (0 = none, NextEnergy 75)",
+          "solar_bonus_limits_production_markup": "Pay the production compensation only within the solar bonus window and kWh limit (Zonneplan from 2027)",
+          "solar_bonus_solar_only": "No solar bonus with a battery, V2G car or wind turbine (NextEnergy from 2027)",
+          "other_feed_in_device": "I have a battery, a car that feeds back (V2G) or a wind turbine",
           "contract_start_date": "Contract start date",
           "reset_on_contract_anniversary": "Reset all meters on contract anniversary"
         }

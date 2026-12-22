@@ -30,7 +30,7 @@
       },
       "load_preset": {
         "title": "Leverancier Preset Laden",
-        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. 'NextEnergy 2026' bevat uitsluitend de Zonnebonus-voorwaarden, omdat NextEnergy zijn leveringstarieven niet publiceert. Kies 'None' om de huidige instellingen te behouden. 'Energy Tax 2027' zet alleen de energiebelasting en de belastingvermindering. De voorinstellingen 'Grid ... 2027' zetten alleen de netbeheerkosten, voor stroom tot en met 3x25A of voor gas tot en met een G6-meter en 500 tot 4.000 m³ per jaar. Laad een voorinstelling voor 2027 niet vóór 1 januari 2027.",
+        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. De voorinstellingen van NextEnergy bevatten geen leveringstarieven, omdat NextEnergy die niet publiceert. Kies 'None' om de huidige instellingen te behouden. 'Energy Tax 2027' zet alleen de energiebelasting en de belastingvermindering. De voorinstellingen 'Grid ... 2027' zetten alleen de netbeheerkosten, voor stroom tot en met 3x25A of voor gas tot en met een G6-meter en 500 tot 4.000 m³ per jaar. Laad een voorinstelling voor 2027 niet vóór 1 januari 2027.",
         "data": {
           "supplier_preset": "Leverancier preset"
         }
@@ -62,6 +62,10 @@
           "solar_bonus_start_hour": "Zonnebonus beginuur (alleen bij vast venster, NextEnergy 6)",
           "solar_bonus_end_hour": "Zonnebonus einduur (alleen bij vast venster, NextEnergy 22)",
           "solar_bonus_limit_period": "Zonnebonus limietperiode",
+          "solar_bonus_annual_euro_limit": "Maximale zonnebonus per jaar in €, geteld vanaf 2027 (0 = geen, NextEnergy 75)",
+          "solar_bonus_limits_production_markup": "Terugleververgoeding alleen binnen het tijdvenster en de kWh-limiet van de zonnebonus (Zonneplan vanaf 2027)",
+          "solar_bonus_solar_only": "Geen zonnebonus met een batterij, V2G-auto of windturbine (NextEnergy vanaf 2027)",
+          "other_feed_in_device": "Ik heb een batterij, een auto die teruglevert (V2G) of een windturbine",
           "contract_start_date": "Contract startdatum",
           "reset_on_contract_anniversary": "Alle meters resetten op contract verjaardag"
         }
@@ -79,7 +83,7 @@
       },
       "load_preset": {
         "title": "Leverancier Preset Laden",
-        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. 'NextEnergy 2026' bevat uitsluitend de Zonnebonus-voorwaarden, omdat NextEnergy zijn leveringstarieven niet publiceert. Kies 'None' om de huidige instellingen te behouden. 'Energy Tax 2027' zet alleen de energiebelasting en de belastingvermindering. De voorinstellingen 'Grid ... 2027' zetten alleen de netbeheerkosten, voor stroom tot en met 3x25A of voor gas tot en met een G6-meter en 500 tot 4.000 m³ per jaar. Laad een voorinstelling voor 2027 niet vóór 1 januari 2027.",
+        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. De voorinstellingen van NextEnergy bevatten geen leveringstarieven, omdat NextEnergy die niet publiceert. Kies 'None' om de huidige instellingen te behouden. 'Energy Tax 2027' zet alleen de energiebelasting en de belastingvermindering. De voorinstellingen 'Grid ... 2027' zetten alleen de netbeheerkosten, voor stroom tot en met 3x25A of voor gas tot en met een G6-meter en 500 tot 4.000 m³ per jaar. Laad een voorinstelling voor 2027 niet vóór 1 januari 2027.",
         "data": {
           "supplier_preset": "Leverancier preset"
         }
@@ -111,6 +115,10 @@
           "solar_bonus_start_hour": "Zonnebonus beginuur (alleen bij vast venster, NextEnergy 6)",
           "solar_bonus_end_hour": "Zonnebonus einduur (alleen bij vast venster, NextEnergy 22)",
           "solar_bonus_limit_period": "Zonnebonus limietperiode",
+          "solar_bonus_annual_euro_limit": "Maximale zonnebonus per jaar in €, geteld vanaf 2027 (0 = geen, NextEnergy 75)",
+          "solar_bonus_limits_production_markup": "Terugleververgoeding alleen binnen het tijdvenster en de kWh-limiet van de zonnebonus (Zonneplan vanaf 2027)",
+          "solar_bonus_solar_only": "Geen zonnebonus met een batterij, V2G-auto of windturbine (NextEnergy vanaf 2027)",
+          "other_feed_in_device": "Ik heb een batterij, een auto die teruglevert (V2G) of een windturbine",
           "contract_start_date": "Contract startdatum",
           "reset_on_contract_anniversary": "Alle meters resetten op contract verjaardag"
         }

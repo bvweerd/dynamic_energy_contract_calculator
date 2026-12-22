@@ -24,12 +24,17 @@ from .const import (
     SOLAR_BONUS_BASE_MARKET_ONLY,
     SOLAR_BONUS_BASE_MARKET_PLUS_MARKUP,
     SOLAR_BONUS_WINDOW_FIXED_HOURS,
-    SOLAR_BONUS_WINDOW_SUNRISE_SUNSET,
     SOURCE_TYPE_PRODUCTION,
     SUBENTRY_TYPE_SOURCE,
 )
 from .entity import read_price_sum
-from .solar_bonus import SolarBonusTracker, async_get_solar_bonus_tracker
+from .solar_bonus import (
+    SolarBonusTracker,
+    async_get_solar_bonus_tracker,
+    bonus_exhausted,
+    markup_follows_bonus,
+    solar_bonus_void,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -82,6 +87,7 @@ async def async_setup_entry(
 
     # Check if solar bonus is enabled
     solar_bonus_enabled = bool(price_settings.get("solar_bonus_enabled"))
+    solar_bonus_tracker: SolarBonusTracker | None = None
     if solar_bonus_enabled and has_production:
         # Shared with the sensor platform, which is set up concurrently
         solar_bonus_tracker = await async_get_solar_bonus_tracker(
@@ -109,6 +115,7 @@ async def async_setup_entry(
                 price_sensor=price_sensor_list,
                 price_settings=price_settings,
                 device_info=device_info,
+                solar_bonus_tracker=solar_bonus_tracker,
             )
         )
 
@@ -196,17 +203,11 @@ class SolarBonusActiveBinarySensor(BinarySensorEntity):
 
     def _is_active(self) -> bool:
         """Return whether a kWh fed in right now would earn the bonus."""
-        if not self._solar_bonus_tracker.is_in_bonus_window(
-            self._price_settings.get(
-                "solar_bonus_window_mode", SOLAR_BONUS_WINDOW_SUNRISE_SUNSET
-            ),
-            self._price_settings.get("solar_bonus_start_hour", 6.0),
-            self._price_settings.get("solar_bonus_end_hour", 22.0),
-        ):
+        if solar_bonus_void(self._price_settings):
             return False
-        if self._solar_bonus_tracker.limit_reached(
-            self._price_settings.get("solar_bonus_annual_kwh_limit", 7500.0)
-        ):
+        if not self._solar_bonus_tracker.is_in_configured_window(self._price_settings):
+            return False
+        if bonus_exhausted(self._solar_bonus_tracker, self._price_settings):
             return False
         base_price, _problems = read_price_sum(self.hass, self._price_sensors)
         if base_price is None:
@@ -248,6 +249,7 @@ class ProductionPricePositiveBinarySensor(BinarySensorEntity):
         price_sensor: str | list[str] | None,
         price_settings: dict[str, Any],
         device_info: DeviceInfo,
+        solar_bonus_tracker: SolarBonusTracker | None = None,
     ):
         """Initialize the binary sensor."""
         self.hass = hass
@@ -257,6 +259,10 @@ class ProductionPricePositiveBinarySensor(BinarySensorEntity):
         self._attr_device_info = device_info
         self._price_sensors = _as_sensor_list(price_sensor)
         self._price_settings = price_settings
+        # Only needed when the production markup ends with the solar bonus
+        self._solar_bonus_tracker = (
+            solar_bonus_tracker if markup_follows_bonus(price_settings) else None
+        )
         self._attr_is_on = False
 
     async def async_added_to_hass(self) -> None:
@@ -269,6 +275,26 @@ class ProductionPricePositiveBinarySensor(BinarySensorEntity):
                     self._handle_price_change,
                 )
             )
+        if self._solar_bonus_tracker is not None:
+            self.async_on_remove(
+                async_track_state_change_event(
+                    self.hass, "sun.sun", self._handle_price_change
+                )
+            )
+            if (
+                self._price_settings.get("solar_bonus_window_mode")
+                == SOLAR_BONUS_WINDOW_FIXED_HOURS
+            ):
+                self.async_on_remove(
+                    async_track_time_change(
+                        self.hass, self._handle_time_change, minute=0, second=0
+                    )
+                )
+            self.async_on_remove(
+                self._solar_bonus_tracker.async_add_listener(
+                    self._handle_tracker_update
+                )
+            )
         # Initial update
         await self._async_update_state()
 
@@ -276,17 +302,36 @@ class ProductionPricePositiveBinarySensor(BinarySensorEntity):
         """Handle price sensor state change."""
         await self._async_update_state()
 
-    async def _async_update_state(self) -> None:
-        """Update the binary sensor state."""
-        is_positive = False
+    async def _handle_time_change(self, now: datetime) -> None:
+        await self._async_update_state()
+
+    @callback
+    def _handle_tracker_update(self) -> None:
+        # The tracker reports every booking; only write on a change.
+        if self._is_positive() != self._attr_is_on:
+            self._attr_is_on = not self._attr_is_on
+            if self.entity_id:
+                self.async_write_ha_state()
+
+    def _is_positive(self) -> bool:
         base_price, _problems = read_price_sum(self.hass, self._price_sensors)
-        if base_price is not None:
-            production_markup = self._price_settings.get(
+        if base_price is None:
+            return False
+        if (
+            self._solar_bonus_tracker is not None
+            and not self._solar_bonus_tracker.markup_paid_now(self._price_settings)
+        ):
+            return base_price > 0
+        production_markup = float(
+            self._price_settings.get(
                 "per_unit_supplier_electricity_production_markup", 0.0
             )
-            is_positive = base_price + production_markup > 0
+        )
+        return base_price + production_markup > 0
 
-        self._attr_is_on = is_positive
+    async def _async_update_state(self) -> None:
+        """Update the binary sensor state."""
+        self._attr_is_on = self._is_positive()
         if self.entity_id:  # Only write state if entity is registered
             self.async_write_ha_state()
 

@@ -75,6 +75,9 @@ ELECTRICITY_FIELDS = ELECTRICITY_CORE_FIELDS | {
     "solar_bonus_start_hour",
     "solar_bonus_end_hour",
     "solar_bonus_limit_period",
+    "solar_bonus_annual_euro_limit",
+    "solar_bonus_limits_production_markup",
+    "solar_bonus_solar_only",
     "contract_start_date",
     "reset_on_contract_anniversary",
 }
