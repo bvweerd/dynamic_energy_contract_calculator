@@ -216,6 +216,15 @@ def test_nextenergy_and_greenchoice_presets_compose():
     assert combined["per_unit_supplier_gas_markup"] == pytest.approx(0.41050)
 
 
+def test_greenchoice_fixed_costs_are_not_swapped():
+    """Greenchoice charges €98.26 per year; the rest is for the grid operator."""
+    standing = PRESET_GREENCHOICE_GAS_2026["per_day_supplier_gas_standing_charge"]
+    grid = PRESET_GREENCHOICE_GAS_2026["per_day_grid_operator_gas_connection_fee"]
+    assert standing * 365 * 1.21 == pytest.approx(98.26, abs=0.01)
+    # The total the preset has always booked
+    assert standing + grid == pytest.approx(0.66109)
+
+
 def test_preset_keeps_the_contract_start_date():
     """Loading a preset must not wipe the date the user entered."""
     current = {**DEFAULT_PRICE_SETTINGS, "contract_start_date": "2025-05-01"}
