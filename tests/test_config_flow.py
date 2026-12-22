@@ -1,6 +1,7 @@
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dynamic_energy_contract_calculator.config_flow import (
     DynamicEnergyCalculatorConfigFlow,
@@ -19,7 +20,6 @@ from custom_components.dynamic_energy_contract_calculator.const import (
     SOURCE_TYPE_GAS,
     SUBENTRY_TYPE_SOURCE,
 )
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 
 async def test_flow_creates_entry_after_finish(hass: HomeAssistant):

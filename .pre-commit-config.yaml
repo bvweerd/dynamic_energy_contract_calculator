@@ -1,19 +1,6 @@
 repos:
-  # v3.15.2 crashes on Python 3.14: it calls tokenize.cookie_re, which CPython
-  # 3.14 turned into a bytes pattern, giving "cannot use a bytes pattern on a
-  # string-like object". v3.21.2 carries its own string-based _cookie_re.
-  - repo: https://github.com/asottile/pyupgrade
-    rev: v3.21.2
-    hooks:
-      - id: pyupgrade
-        args: [--py37-plus]
-
-  # black was dropped here: its pin (24.4.2) predates Python 3.13, let alone
-  # 3.14, and ruff-format below already formats the same files in the same
-  # style — and unlike black's file filter, it covers custom_components/ too.
-
   - repo: https://github.com/codespell-project/codespell
-    rev: v2.4.1
+    rev: v2.4.3
     hooks:
       - id: codespell
         args:
@@ -25,7 +12,7 @@ repos:
         exclude_types: [csv, json]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.4
+    rev: v0.17.8
     hooks:
       # ruff-check, not ruff: the bare id is a legacy alias in this revision
       # and warns on every run.
@@ -34,7 +21,7 @@ repos:
       - id: ruff-format
 
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.15.0
+    rev: v2.5.0
     hooks:
       - id: mypy
         always_run: true
