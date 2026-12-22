@@ -484,3 +484,14 @@ async def test_source_subentry_flow_reconfigure_form_and_submit(hass: HomeAssist
     assert result["type"] == FlowResultType.ABORT
     assert result["title"] == SOURCE_TYPE_GAS
     assert result["data"][CONF_SOURCES] == ["sensor.energy_2"]
+
+
+async def test_abandoned_setup_does_not_block_a_new_one(
+    hass: HomeAssistant, enable_custom_integrations: None
+) -> None:
+    """Closing the browser tab leaves a flow behind; setup must still open."""
+    for _ in range(2):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}
+        )
+        assert result["type"] == "form"
