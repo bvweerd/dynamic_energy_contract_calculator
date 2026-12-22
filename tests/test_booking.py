@@ -21,10 +21,14 @@ from custom_components.dynamic_energy_contract_calculator.const import (
     CONF_SOURCES,
     DOMAIN,
     NETTING_END_DATE,
+    PRESET_ENERGY_TAX_2027,
     SOURCE_TYPE_CONSUMPTION,
     SOURCE_TYPE_GAS,
     SOURCE_TYPE_PRODUCTION,
     SUBENTRY_TYPE_SOURCE,
+)
+from custom_components.dynamic_energy_contract_calculator.repairs import (
+    async_create_fix_flow,
 )
 
 AMS = ZoneInfo("Europe/Amsterdam")
@@ -158,6 +162,107 @@ async def test_no_netting_message_when_netting_is_off(hass, freezer, monkeypatch
     freezer.move_to(datetime(2027, 1, 5, 12, 0, tzinfo=AMS))
     await _setup(hass, {"sensor.used": SOURCE_TYPE_CONSUMPTION})
     assert ir.async_get(hass).async_get_issue(DOMAIN, "netting_ended") is None
+
+
+def _energy_tax_issue(hass):
+    return ir.async_get(hass).async_get_issue(DOMAIN, "energy_tax_outdated")
+
+
+@pytest.mark.parametrize(
+    ("day", "settings", "outdated"),
+    [
+        ((2026, 12, 31), {"per_unit_government_electricity_tax": 0.09161}, False),
+        ((2027, 1, 1), {"per_unit_government_electricity_tax": 0.09161}, True),
+        ((2027, 1, 1), {"per_unit_government_electricity_tax": 0.09157}, True),
+        (
+            (2027, 1, 1),
+            {"per_unit_government_electricity_tax": 0.1108, "vat_percentage": 0},
+            True,
+        ),
+        ((2027, 1, 1), {"per_unit_government_gas_tax": 0.60066}, True),
+        ((2027, 1, 1), {"per_day_government_electricity_tax_rebate": 1.42411}, True),
+        ((2027, 1, 1), {"per_unit_government_electricity_tax": 0.0}, False),
+        ((2027, 1, 1), PRESET_ENERGY_TAX_2027, False),
+    ],
+)
+async def test_outdated_energy_tax_is_reported(hass, freezer, day, settings, outdated):
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=AMS))
+    await _setup(hass, {}, **settings)
+    await _midnight(hass, freezer, *day)
+    assert (_energy_tax_issue(hass) is not None) is outdated
+
+
+async def _apply_energy_tax_fix(hass):
+    """Confirm the repair as a user does, and wait for the reload."""
+    flow = await async_create_fix_flow(hass, "energy_tax_outdated", None)
+    flow.hass = hass
+    flow.handler = DOMAIN
+    flow.issue_id = "energy_tax_outdated"
+    form = await flow.async_step_init()
+    assert form["type"] == "form"
+    result = await flow.async_step_confirm({})
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("restart", [False, True])
+async def test_energy_tax_over_the_turn_of_the_year(hass, freezer, restart):
+    """2026 costs keep the 2026 rate, and the fix applies the 2027 rate.
+
+    A restart over the boundary must give the same result as staying up.
+    """
+    freezer.move_to(datetime(2026, 12, 31, 23, 0, tzinfo=AMS))
+    entry = await _setup(
+        hass,
+        {"sensor.meter": SOURCE_TYPE_CONSUMPTION},
+        per_unit_government_electricity_tax=0.09161,
+        per_unit_supplier_electricity_markup=0.03,
+        per_day_government_electricity_tax_rebate=1.42411,
+    )
+    await _reading(hass, "sensor.meter", 100)
+    await _reading(hass, "sensor.meter", 110)
+    cost = 10 * (0.20 + 0.03 + 0.09161) * 1.21
+    assert _value(hass, "sensor_meter_cost_total") == pytest.approx(cost)
+    assert _energy_tax_issue(hass) is None
+
+    if restart:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        freezer.move_to(datetime(2027, 1, 1, 0, 30, tzinfo=AMS))
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    else:
+        await _midnight(hass, freezer, 2027, 1, 1)
+    assert _energy_tax_issue(hass) is not None
+    assert _value(hass, "sensor_meter_cost_total") == pytest.approx(cost)
+
+    await _apply_energy_tax_fix(hass)
+    assert _energy_tax_issue(hass) is None
+    settings = entry.options[CONF_PRICE_SETTINGS]
+    assert settings["per_unit_government_electricity_tax"] == 0.0880
+    assert settings["per_unit_supplier_electricity_markup"] == 0.03
+    assert "per_unit_government_gas_tax" not in settings
+
+    await _reading(hass, "sensor.meter", 110)
+    await _reading(hass, "sensor.meter", 120)
+    cost += 10 * (0.20 + 0.03 + 0.0880) * 1.21
+    assert _value(hass, "sensor_meter_cost_total") == pytest.approx(cost)
+
+    before = _value(hass, "daily_electricity_cost")
+    await _midnight(hass, freezer, 2027, 1, 2)
+    assert _value(hass, "daily_electricity_cost") - before == pytest.approx(
+        -519.58 / 365 * 1.21, abs=1e-4
+    )
+
+
+async def test_energy_tax_fix_keeps_the_vat_basis(hass, freezer):
+    freezer.move_to(datetime(2027, 1, 1, 12, 0, tzinfo=AMS))
+    entry = await _setup(
+        hass, {}, per_unit_government_electricity_tax=0.11085, vat_percentage=0
+    )
+    await _apply_energy_tax_fix(hass)
+    settings = entry.options[CONF_PRICE_SETTINGS]
+    assert settings["per_unit_government_electricity_tax"] == 0.10648
+    assert settings["vat_percentage"] == 0
 
 
 async def test_netting_queue_does_not_grow_per_reading(hass):

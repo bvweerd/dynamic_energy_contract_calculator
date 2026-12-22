@@ -51,6 +51,7 @@ from .summary_sensors import (
     TotalCostSensor,
     TotalEnergyCostSensor,
 )
+from .tariffs import energy_tax_updates
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -393,7 +394,7 @@ async def async_setup_entry(
     typed_entry.runtime_data.netting_tracker = netting_tracker
     typed_entry.runtime_data.solar_bonus_tracker = solar_bonus_tracker
 
-    _async_update_netting_issue(hass, netting_enabled)
+    _async_update_year_issues(hass, price_settings)
 
     daily_sensors: list[DailyCostSensor] = [daily_electricity, daily_gas]
 
@@ -406,7 +407,7 @@ async def async_setup_entry(
         await contract_year.async_handle_midnight(now.date(), entities)
         for daily_sensor in daily_sensors:
             await daily_sensor._handle_daily_addition(now)
-        _async_update_netting_issue(hass, netting_enabled)
+        _async_update_year_issues(hass, price_settings)
 
     # Run at midnight every day; unsubscribe when entry is unloaded
     entry.async_on_unload(
@@ -415,9 +416,21 @@ async def async_setup_entry(
 
 
 @callback
-def _async_update_netting_issue(hass: HomeAssistant, netting_enabled: bool) -> None:
-    """Tell users who still have netting enabled that the scheme has ended."""
-    if netting_enabled and not netting_in_force():
+def _async_update_year_issues(
+    hass: HomeAssistant, price_settings: dict[str, Any]
+) -> None:
+    """Point out settings that 1 January 2027 made out of date."""
+    if energy_tax_updates(price_settings):
+        async_report_issue(
+            hass,
+            "energy_tax_outdated",
+            "energy_tax_outdated",
+            severity=IssueSeverity.WARNING,
+            is_fixable=True,
+        )
+    else:
+        async_clear_issue(hass, "energy_tax_outdated")
+    if price_settings.get("netting_enabled") and not netting_in_force():
         async_report_issue(
             hass, "netting_ended", "netting_ended", severity=IssueSeverity.WARNING
         )

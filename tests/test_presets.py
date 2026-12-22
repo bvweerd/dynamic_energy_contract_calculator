@@ -227,3 +227,31 @@ def test_zonneplan_rebate_is_the_statutory_amount():
     """€519.80 per year without VAT (Belastingdienst, 2026)."""
     rebate = PRESET_ZONNEPLAN_2026["per_day_government_electricity_tax_rebate"]
     assert rebate * 365 == pytest.approx(519.80, abs=0.01)
+
+
+def test_energy_tax_2027_preset_changes_only_the_energy_tax():
+    """It must be safe to load on top of any supplier's tariffs."""
+    current = _apply_preset(dict(DEFAULT_PRICE_SETTINGS), PRESET_ZONNEPLAN_2026)
+    result = _apply_preset(current, SUPPLIER_PRESETS["energy_tax_2027"])
+    changed = {key for key in result if result[key] != current.get(key)}
+    assert changed == {
+        "per_unit_government_electricity_tax",
+        "per_unit_government_gas_tax",
+        "per_day_government_electricity_tax_rebate",
+    }
+
+
+def test_presets_for_2027_do_not_net():
+    for name, preset in SUPPLIER_PRESETS.items():
+        if name.endswith("_2027"):
+            assert not preset.get("netting_enabled")
+
+
+def test_grid_presets_match_the_published_household_totals():
+    """The ACM totals for 2027, including VAT, for 3x25A and average gas use."""
+    for operator, total in (("liander", 878.80), ("stedin", 914.47)):
+        electricity = SUPPLIER_PRESETS[f"grid_{operator}_electricity_2027"]
+        gas = SUPPLIER_PRESETS[f"grid_{operator}_gas_2027"]
+        assert len(electricity) == len(gas) == 1
+        per_day = sum(electricity.values()) + sum(gas.values())
+        assert abs(per_day * 365 * 1.21 - total) < 0.03
