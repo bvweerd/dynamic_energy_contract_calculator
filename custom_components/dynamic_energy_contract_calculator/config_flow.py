@@ -408,7 +408,8 @@ class DynamicEnergyCalculatorConfigFlow(
     async def async_step_user(
         self, user_input: dict[str, str] | None = None
     ) -> ConfigFlowResult:
-        await self.async_set_unique_id(DOMAIN)
+        # A form left open in a closed browser tab must not block a new attempt.
+        await self.async_set_unique_id(DOMAIN, raise_on_progress=False)
         if self._async_current_entries():
             return self.async_abort(reason="already_configured")
         if user_input is not None:
