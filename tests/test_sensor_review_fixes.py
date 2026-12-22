@@ -8,10 +8,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dynamic_energy_contract_calculator import RuntimeData
-from custom_components.dynamic_energy_contract_calculator import sensor as sensor_module
 from custom_components.dynamic_energy_contract_calculator.const import (
     CONF_PRICE_SENSOR,
     CONF_PRICE_SETTINGS,
@@ -22,15 +22,20 @@ from custom_components.dynamic_energy_contract_calculator.const import (
     SOURCE_TYPE_PRODUCTION,
     SUBENTRY_TYPE_SOURCE,
 )
+from custom_components.dynamic_energy_contract_calculator.contract_reset import (
+    ContractYearReset,
+)
 from custom_components.dynamic_energy_contract_calculator.device_compat import (
     device_in_main_entry,
     device_subentry_ids,
+)
+from custom_components.dynamic_energy_contract_calculator.price_sensor import (
+    _MAX_NET_PRICE_STEPS,
 )
 from custom_components.dynamic_energy_contract_calculator.sensor import (
     CurrentElectricityPriceSensor,
     DailyElectricityCostSensor,
     SolarBonusStatusSensor,
-    _ContractYearReset,
     async_setup_entry,
 )
 from custom_components.dynamic_energy_contract_calculator.solar_bonus import (
@@ -235,7 +240,7 @@ async def test_average_to_hourly_keeps_both_hours_when_dst_ends(hass: HomeAssist
 
 
 async def test_forecast_cap_fits_the_day_dst_ends(hass: HomeAssistant):
-    assert sensor_module._MAX_NET_PRICE_STEPS >= 25 * 4
+    assert _MAX_NET_PRICE_STEPS >= 25 * 4
 
 
 async def test_daily_cost_catches_up_missed_midnights(hass: HomeAssistant):
@@ -258,7 +263,7 @@ async def test_daily_cost_catches_up_missed_midnights(hass: HomeAssistant):
     )
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(
-            sensor_module.dt_util,
+            dt_util,
             "now",
             lambda: datetime(2026, 6, 10, 8, 0, tzinfo=UTC),
         )
@@ -294,7 +299,7 @@ async def test_daily_cost_after_missed_reset_charges_only_new_year(hass: HomeAss
     )
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(
-            sensor_module.dt_util,
+            dt_util,
             "now",
             lambda: datetime(2026, 6, 10, 8, 0, tzinfo=UTC),
         )
@@ -326,7 +331,7 @@ async def test_contract_year_resets_solar_only_for_contract_year_limit(
     }
     for limit_period, expected in (("calendar_year", 0), ("contract_year", 1)):
         netting, solar = _Tracker(), _Tracker(limit_period)
-        reset = _ContractYearReset(hass, f"cy-{limit_period}", settings, netting, solar)
+        reset = ContractYearReset(hass, f"cy-{limit_period}", settings, netting, solar)
         meter = type(
             "Meter",
             (),
@@ -355,26 +360,26 @@ async def test_contract_year_reset_missed_while_down(hass: HomeAssistant):
     }
     now = datetime(2026, 6, 3, 9, 0, tzinfo=UTC)
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(sensor_module.dt_util, "now", lambda: now)
+        mp.setattr(dt_util, "now", lambda: now)
 
         # First run: nothing stored, so nothing is assumed missed
         netting = _Tracker()
-        first = _ContractYearReset(hass, "cy-missed", settings, netting, None)
+        first = ContractYearReset(hass, "cy-missed", settings, netting, None)
         assert await first.async_catch_up() is None
         assert netting.all_resets == 0
 
         # A year later the anniversary passed while Home Assistant was down
         await first._store.async_save({"last_reset": "2025-06-01"})
-        second = _ContractYearReset(hass, "cy-missed", settings, netting, None)
+        second = ContractYearReset(hass, "cy-missed", settings, netting, None)
         assert await second.async_catch_up() == date(2026, 6, 1)
         assert netting.all_resets == 1
 
         # Applied once only
-        third = _ContractYearReset(hass, "cy-missed", settings, netting, None)
+        third = ContractYearReset(hass, "cy-missed", settings, netting, None)
         assert await third.async_catch_up() is None
         assert netting.all_resets == 1
 
-    disabled = _ContractYearReset(hass, "cy-off", {}, None, None)
+    disabled = ContractYearReset(hass, "cy-off", {}, None, None)
     assert await disabled.async_catch_up() is None
     await disabled.async_handle_midnight(date(2026, 6, 1), [])
 

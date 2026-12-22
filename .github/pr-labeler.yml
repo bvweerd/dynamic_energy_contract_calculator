@@ -13,7 +13,6 @@ documentation:
       - "*.md"
       - docs/**
       - custom_components/dynamic_energy_contract_calculator/translations/**
-      - custom_components/dynamic_energy_contract_calculator/strings.json
 
 dependencies:
   - changed-files:
