@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dynamic_energy_contract_calculator import (
@@ -79,6 +80,7 @@ async def test_service_handlers(hass: HomeAssistant):
 
     entity_id = "dynamic_energy_contract_calculator.test"
     dummy = Dummy()
+    dummy.entity_id = entity_id
     _make_loaded_entry_with_entities(hass, {entity_id: dummy})
     hass.states.async_set(entity_id, 1)
 
@@ -122,6 +124,7 @@ async def test_service_handlers_skip_non_loaded_or_missing_runtime(hass: HomeAss
             called["set"] += value
 
     dummy = Dummy()
+    dummy.entity_id = "sensor.valid"
     loaded = _make_loaded_entry_with_entities(hass, {"sensor.valid": dummy})
     unloaded = MockConfigEntry(domain=DOMAIN, data={}, entry_id="svc-test-2")
     unloaded.add_to_hass(hass)
@@ -136,7 +139,7 @@ async def test_service_handlers_skip_non_loaded_or_missing_runtime(hass: HomeAss
             hass,
             DOMAIN,
             "reset_selected_meters",
-            {"entity_ids": ["sensor.valid", "sensor.missing"]},
+            {"entity_ids": ["sensor.valid"]},
         )
     )
     await _handle_set_value(
@@ -251,14 +254,15 @@ async def test_service_set_value_skips_unloaded_and_missing_runtime(
     unloaded.add_to_hass(hass)
     object.__setattr__(unloaded, "state", ConfigEntryState.SETUP_ERROR)
 
-    await _handle_set_value(
-        ServiceCall(
-            hass,
-            DOMAIN,
-            "set_meter_value",
-            {"entity_id": "sensor.missing", "value": 1},
+    with pytest.raises(ServiceValidationError):
+        await _handle_set_value(
+            ServiceCall(
+                hass,
+                DOMAIN,
+                "set_meter_value",
+                {"entity_id": "sensor.missing", "value": 1},
+            )
         )
-    )
 
 
 async def test_service_set_netting_value_skips_unloaded_entries(hass: HomeAssistant):

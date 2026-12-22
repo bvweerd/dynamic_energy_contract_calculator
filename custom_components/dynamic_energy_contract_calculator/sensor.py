@@ -22,6 +22,7 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
 )
+from homeassistant.helpers.issue_registry import IssueSeverity
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -65,7 +66,8 @@ from .device_compat import (
     remove_device_from_entry,
 )
 from .entity import BaseUtilitySensor, DynamicEnergySensor, read_price_sum
-from .netting import NettingTracker
+from .netting import NettingTracker, netting_in_force
+from .repair import async_clear_issue, async_report_issue
 from .solar_bonus import SolarBonusTracker, async_get_solar_bonus_tracker
 
 _LOGGER = logging.getLogger(__name__)
@@ -242,7 +244,7 @@ def _build_netting_attributes(
     balances = tracker.tax_balance_per_sensor
     total_balance = round(sum(balances.values()), 8)
     return {
-        "netting_enabled": True,
+        "netting_enabled": netting_in_force(),
         "netting_net_consumption_kwh": round(tracker.net_consumption_kwh, 8),
         "netting_tax_balance_eur": total_balance,
     }
@@ -447,7 +449,11 @@ class _DailyCostSensor(BaseUtilitySensor):
     async def _handle_daily_addition(self, now: datetime) -> None:
         if self._last_charged_date == now.date():
             return
-        addition = self._calculate_daily_cost()
+        # More than one day when the host was suspended over a midnight
+        days = 1
+        if self._last_charged_date is not None:
+            days = max(1, (now.date() - self._last_charged_date).days)
+        addition = days * self._calculate_daily_cost()
         _LOGGER.debug(
             "Adding daily cost %s at %s to %s",
             addition,
@@ -456,7 +462,7 @@ class _DailyCostSensor(BaseUtilitySensor):
         )
         self._attr_native_value += addition
         self._last_charged_date = now.date()
-        self.async_write_ha_state()
+        self._write_state_if_enabled()
 
 
 class DailyElectricityCostSensor(NettingStatusMixin, _DailyCostSensor):
@@ -597,6 +603,9 @@ class TotalEnergyCostSensor(NettingStatusMixin, BaseUtilitySensor):
         net_cost = 0.0
         fixed_cost = 0.0
 
+        # Look the entity IDs up again: the user can rename them at any time
+        if self.platform is not None:
+            self._resolve_entity_ids()
         if self.net_cost_entity_id:
             net_state = self.hass.states.get(self.net_cost_entity_id)
         else:
@@ -624,16 +633,20 @@ class TotalEnergyCostSensor(NettingStatusMixin, BaseUtilitySensor):
         self._attr_native_value = round(total, 8)
         self._update_netting_attributes()
 
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
+    def _resolve_entity_ids(self) -> None:
         ent_reg = er.async_get(self.hass)
         self.net_cost_entity_id = ent_reg.async_get_entity_id(
             "sensor", DOMAIN, self.net_cost_unique_id
         )
-        for uid in self.fixed_cost_unique_ids:
-            eid = ent_reg.async_get_entity_id("sensor", DOMAIN, uid)
-            if eid:
-                self.fixed_cost_entity_ids.append(eid)
+        self.fixed_cost_entity_ids = [
+            entity_id
+            for uid in self.fixed_cost_unique_ids
+            if (entity_id := ent_reg.async_get_entity_id("sensor", DOMAIN, uid))
+        ]
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._resolve_entity_ids()
 
         for entity_id in [self.net_cost_entity_id, *self.fixed_cost_entity_ids]:
             if entity_id:
@@ -1908,9 +1921,13 @@ async def async_setup_entry(
     entities.extend(summary_entities)
 
     # Store entities and trackers in per-entry runtime_data
-    typed_entry.runtime_data.entities = {ent.entity_id: ent for ent in entities}
+    typed_entry.runtime_data.entities = {
+        ent.unique_id: ent for ent in entities if ent.unique_id
+    }
     typed_entry.runtime_data.netting_tracker = netting_tracker
     typed_entry.runtime_data.solar_bonus_tracker = solar_bonus_tracker
+
+    _async_update_netting_issue(hass, netting_enabled)
 
     daily_sensors: list[_DailyCostSensor] = [daily_electricity, daily_gas]
 
@@ -1923,11 +1940,23 @@ async def async_setup_entry(
         await contract_year.async_handle_midnight(now.date(), entities)
         for daily_sensor in daily_sensors:
             await daily_sensor._handle_daily_addition(now)
+        _async_update_netting_issue(hass, netting_enabled)
 
     # Run at midnight every day; unsubscribe when entry is unloaded
     entry.async_on_unload(
         async_track_time_change(hass, handle_midnight, hour=0, minute=0, second=0)
     )
+
+
+@callback
+def _async_update_netting_issue(hass: HomeAssistant, netting_enabled: bool) -> None:
+    """Tell users who still have netting enabled that the scheme has ended."""
+    if netting_enabled and not netting_in_force():
+        async_report_issue(
+            hass, "netting_ended", "netting_ended", severity=IssueSeverity.WARNING
+        )
+    else:
+        async_clear_issue(hass, "netting_ended")
 
 
 def _mark_missed_reset(

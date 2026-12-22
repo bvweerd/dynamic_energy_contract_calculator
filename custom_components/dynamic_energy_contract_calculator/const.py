@@ -1,5 +1,8 @@
 """Constants for the Dynamic Energy Contract Calculator integration."""
 
+from datetime import date
+from typing import Any
+
 from homeassistant.const import Platform
 
 # Domain of the integration
@@ -88,7 +91,7 @@ PRICE_SETTINGS_KEYS = [
 DEFAULT_PRICE_SETTINGS = {
     "per_unit_supplier_electricity_markup": 0.02,
     "per_unit_supplier_electricity_production_markup": 0.0,
-    "per_unit_government_electricity_tax": 0.1088,
+    "per_unit_government_electricity_tax": 0.09161,  # statutory 2026 rate
     "per_unit_supplier_gas_markup": 0.0,
     "per_unit_government_gas_tax": 0.0,
     "per_day_grid_operator_electricity_connection_fee": 0.25,
@@ -119,18 +122,18 @@ DEFAULT_PRICE_SETTINGS = {
 PRESET_ZONNEPLAN_2026 = {
     "per_unit_supplier_electricity_markup": 0.01653,  # €0.02 incl. VAT / 1.21
     "per_unit_supplier_electricity_production_markup": 0.02,  # €0.02 (No VAT on production)
-    "per_unit_government_electricity_tax": 0.09157,  # €0.1108 incl. VAT / 1.21
+    "per_unit_government_electricity_tax": 0.09161,  # statutory 2026 rate
     "per_unit_supplier_gas_markup": 0.0,
     "per_unit_government_gas_tax": 0.0,
-    "per_day_grid_operator_electricity_connection_fee": 0.92098,  # €1.11438 incl. VAT / 1.21
-    "per_day_supplier_electricity_standing_charge": 0.14343,  # €0.17355 incl. VAT / 1.21
-    "per_day_government_electricity_tax_rebate": 1.17707,  # €1.42425 incl. VAT / 1.21
+    "per_day_grid_operator_electricity_connection_fee": 1.11438,
+    "per_day_supplier_electricity_standing_charge": 0.17355,  # €0.21 incl. VAT / 1.21
+    "per_day_government_electricity_tax_rebate": 1.42411,  # €519.80 per year / 365
     "per_day_grid_operator_gas_connection_fee": 0.0,
     "per_day_supplier_gas_standing_charge": 0.0,
     "vat_percentage": 21.0,
     "production_price_include_vat": False,  # No VAT on production compensation (teruglevering)
     "netting_enabled": True,
-    "average_prices_to_hourly": True,  # Zonneplan uses hourly averages
+    "average_prices_to_hourly": False,  # settles per quarter-hour since 2026-08-01
     "solar_bonus_enabled": True,
     "solar_bonus_percentage": 10.0,
     "solar_bonus_annual_kwh_limit": 7500.0,
@@ -141,7 +144,6 @@ PRESET_ZONNEPLAN_2026 = {
     "solar_bonus_start_hour": 6.0,
     "solar_bonus_end_hour": 22.0,
     "solar_bonus_limit_period": SOLAR_BONUS_LIMIT_CALENDAR_YEAR,
-    "contract_start_date": "",
     "reset_on_contract_anniversary": True,
 }
 
@@ -166,7 +168,6 @@ PRESET_GREENCHOICE_GAS_2026 = {
     "solar_bonus_enabled": False,
     "solar_bonus_percentage": 10.0,
     "solar_bonus_annual_kwh_limit": 7500.0,
-    "contract_start_date": "",
     "reset_on_contract_anniversary": False,
 }
 
@@ -199,13 +200,19 @@ PRESET_NEXTENERGY_2026 = {
     "reset_on_contract_anniversary": True,
 }
 
-SUPPLIER_PRESETS = {
+SUPPLIER_PRESETS: dict[str, dict[str, Any]] = {
     "zonneplan_2026": PRESET_ZONNEPLAN_2026,
     "nextenergy_2026": PRESET_NEXTENERGY_2026,
     "greenchoice_gas_2026": PRESET_GREENCHOICE_GAS_2026,
 }
 
 SUBENTRY_TYPE_SOURCE = "source"
+
+# First day without the Dutch netting scheme (salderingsregeling). Energy fed
+# in from this day on no longer offsets the energy tax on consumption, also
+# within a contract year that started earlier.
+# https://www.rijksoverheid.nl/onderwerpen/energie-thuis/salderingsregeling
+NETTING_END_DATE = date(2027, 1, 1)
 
 NETTING_STORAGE_VERSION = 1
 NETTING_STORAGE_KEY_PREFIX = f"{DOMAIN}_netting"

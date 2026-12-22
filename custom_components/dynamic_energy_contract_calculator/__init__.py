@@ -45,6 +45,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 class RuntimeData:
     """Runtime data stored per config entry."""
 
+    # Keyed by unique_id: entity_ids can be renamed while running
     entities: dict[str, BaseUtilitySensor] = field(default_factory=dict)
     netting_tracker: NettingTracker | None = None
     solar_bonus_tracker: SolarBonusTracker | None = None

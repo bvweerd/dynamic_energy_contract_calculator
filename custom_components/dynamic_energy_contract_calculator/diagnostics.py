@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_SOURCES, SUBENTRY_TYPE_SOURCE
+from .netting import netting_in_force
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,6 +47,7 @@ async def async_get_config_entry_diagnostics(
     if tracker:
         data["netting"] = {
             "enabled": True,
+            "in_force": netting_in_force(),
             "net_consumption_kwh": tracker.net_consumption_kwh,
             "tax_balance_per_sensor": tracker.tax_balance_per_sensor,
         }

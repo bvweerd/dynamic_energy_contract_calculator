@@ -8,6 +8,9 @@ This implementation tracks consumption with historical tax rates, so that when
 the tax rate changes mid-contract, the correct rate is applied to consumption
 that occurred during each period. Production is credited against consumption
 in FIFO order, ensuring accurate tax calculations.
+
+The scheme ends on NETTING_END_DATE. From that day the tracker keeps its last
+balance, but consumption is taxed in full and production earns no tax credit.
 """
 
 from __future__ import annotations
@@ -19,8 +22,10 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from .const import (
+    NETTING_END_DATE,
     NETTING_STORAGE_KEY_PREFIX,
     NETTING_STORAGE_VERSION,
     SOURCE_TYPE_CONSUMPTION,
@@ -35,6 +40,11 @@ if TYPE_CHECKING:  # pragma: no cover
     from .entity import DynamicEnergySensor
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def netting_in_force() -> bool:
+    """Return whether the netting scheme still applies today (local date)."""
+    return dt_util.now().date() < NETTING_END_DATE
 
 
 @dataclass
@@ -144,7 +154,7 @@ class NettingTracker:
                         try:
                             contrib = TaxContribution.from_dict(entry)
                             if contrib.kwh > 0:
-                                self._tax_contributions.append(contrib)
+                                self._add_contribution(contrib)
                         except (TypeError, ValueError):
                             continue
             _LOGGER.debug(
@@ -170,6 +180,22 @@ class NettingTracker:
         )
         initial = await store.async_load() or {}
         return cls(hass, entry_id, store, initial, price_settings)
+
+    def _add_contribution(self, contribution: TaxContribution) -> None:
+        """Queue a contribution, merging it with the last one at equal rates.
+
+        Meters report every few seconds. One entry per report would grow the
+        queue, and the file it is saved to, by millions of entries a year.
+        """
+        if self._tax_contributions:
+            last = self._tax_contributions[-1]
+            if (last.tax_rate, last.vat_factor) == (
+                contribution.tax_rate,
+                contribution.vat_factor,
+            ):
+                last.kwh += contribution.kwh
+                return
+        self._tax_contributions.append(contribution)
 
     def update_price_settings(self, price_settings: dict[str, Any]) -> None:
         """Update the price settings (e.g., after config reload)."""
@@ -262,6 +288,8 @@ class NettingTracker:
         """
         if delta_kwh <= 0:
             return 0.0, 0.0
+        if not netting_in_force():
+            return delta_kwh, round(delta_kwh * tax_unit_price, 8)
 
         async with self._lock:
             net_before = self._net_consumption_kwh
@@ -280,7 +308,7 @@ class NettingTracker:
                     tax_rate=self.tax_rate,
                     vat_factor=self.vat_factor,
                 )
-                self._tax_contributions.append(contribution)
+                self._add_contribution(contribution)
                 _LOGGER.debug(
                     "Added tax contribution: %.4f kWh @ %.4f rate, %.2f%% VAT",
                     taxable_kwh,
@@ -312,7 +340,7 @@ class NettingTracker:
             Tuple of (credited_kwh, credited_value, sensor_adjustments).
             sensor_adjustments is always empty in this model.
         """
-        if delta_kwh <= 0:
+        if delta_kwh <= 0 or not netting_in_force():
             return 0.0, 0.0, []
 
         async with self._lock:
