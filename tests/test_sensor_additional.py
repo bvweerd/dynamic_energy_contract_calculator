@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
@@ -449,8 +449,8 @@ async def test_current_price_helper_methods_cover_edge_cases(hass: HomeAssistant
     }
     split = sensor._split_entry_at_sunrise_sunset(
         split_entry,
-        datetime(2026, 1, 1, 7, 0, tzinfo=timezone.utc),
-        datetime(2026, 1, 1, 8, 0, tzinfo=timezone.utc),
+        datetime(2026, 1, 1, 7, 0, tzinfo=UTC),
+        datetime(2026, 1, 1, 8, 0, tzinfo=UTC),
     )
     assert [entry["start"] for entry in split] == [
         "2026-01-01T06:00:00+00:00",
@@ -608,7 +608,7 @@ async def test_current_price_scheduling_and_cleanup(hass: HomeAssistant):
         icon="mdi:flash",
         device=DeviceInfo(identifiers={("d", "schedule")}),
     )
-    now = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
     sensor._net_today = [
         {
             "start": "2026-01-01T11:00:00+00:00",
@@ -639,7 +639,7 @@ async def test_current_price_scheduling_and_cleanup(hass: HomeAssistant):
             fake_track_point_in_time,
         )
         sensor._schedule_next_price_change()
-        assert scheduled["when"] == datetime(2026, 1, 1, 11, 0, tzinfo=timezone.utc)
+        assert scheduled["when"] == datetime(2026, 1, 1, 11, 0, tzinfo=UTC)
 
         sensor._price_change_unsub = lambda: scheduled.setdefault(
             "cleanup_called", True
@@ -666,7 +666,7 @@ async def test_current_price_schedule_sunrise_sunset_update(hass: HomeAssistant)
         device=DeviceInfo(identifiers={("d", "sun")}),
     )
     hass.states.async_set("sensor.price", 1.5)
-    now = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
     sunrise = now + timedelta(hours=1)
     sunset = now + timedelta(hours=5)
     tomorrow_sunrise = now + timedelta(days=1, hours=1)
@@ -868,10 +868,7 @@ async def test_current_price_more_helper_branches(hass: HomeAssistant):
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(sensor_module, "_ASTRAL_AVAILABLE", True)
         mp.setattr(sensor.hass.config, "latitude", None)
-        assert (
-            sensor._is_daylight_at(datetime(2026, 1, 1, 8, 0, tzinfo=timezone.utc))
-            is True
-        )
+        assert sensor._is_daylight_at(datetime(2026, 1, 1, 8, 0, tzinfo=UTC)) is True
 
     merged = sensor._merge_price_lists(
         [{"value": "bad"}],
@@ -904,8 +901,8 @@ async def test_current_price_more_helper_branches(hass: HomeAssistant):
             sensor_module,
             "_astral_sun",
             lambda *a, **k: {
-                "sunrise": datetime(2026, 1, 1, 7, 0, tzinfo=timezone.utc),
-                "sunset": datetime(2026, 1, 1, 17, 0, tzinfo=timezone.utc),
+                "sunrise": datetime(2026, 1, 1, 7, 0, tzinfo=UTC),
+                "sunset": datetime(2026, 1, 1, 17, 0, tzinfo=UTC),
             },
         )
         assert sensor._is_daylight_at(datetime(2026, 1, 1, 8, 0, 0)) is True
@@ -916,19 +913,19 @@ async def test_current_price_more_helper_branches(hass: HomeAssistant):
             "end": "2026-01-01T09:00:00+00:00",
             "price": 1.0,
         },
-        datetime(2026, 1, 1, 7, 0, tzinfo=timezone.utc),
+        datetime(2026, 1, 1, 7, 0, tzinfo=UTC),
         None,
     )
     assert split[0]["time"] == "2026-01-01T06:00:00+00:00"
 
     split_obj = sensor._split_entry_at_sunrise_sunset(
         {
-            "start": datetime(2026, 1, 1, 6, 0, tzinfo=timezone.utc),
-            "end": datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc),
+            "start": datetime(2026, 1, 1, 6, 0, tzinfo=UTC),
+            "end": datetime(2026, 1, 1, 9, 0, tzinfo=UTC),
             "price": 1.0,
         },
         None,
-        datetime(2026, 1, 1, 8, 0, tzinfo=timezone.utc),
+        datetime(2026, 1, 1, 8, 0, tzinfo=UTC),
     )
     assert split_obj[-1]["end"] == "2026-01-01T09:00:00+00:00"
 
@@ -946,7 +943,7 @@ async def test_current_price_update_current_price_fallback_and_tomorrow(
         icon="mdi:flash",
         device=DeviceInfo(identifiers={("d", "update-current")}),
     )
-    now = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
     sensor._net_today = [{"start": "bad", "end": "bad", "value": 1.0}]
     sensor._net_tomorrow = [
         {
@@ -1012,7 +1009,7 @@ async def test_current_price_schedule_next_change_no_future_event(hass: HomeAssi
         mp.setattr(
             sensor_module.dt_util,
             "now",
-            lambda: datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc),
+            lambda: datetime(2026, 1, 1, 12, 0, tzinfo=UTC),
         )
         sensor._schedule_next_price_change()
     assert sensor._price_change_unsub is None
@@ -1029,7 +1026,7 @@ async def test_current_price_next_change_callback_runs(hass: HomeAssistant):
         icon="mdi:flash",
         device=DeviceInfo(identifiers={("d", "next-change")}),
     )
-    now = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
     sensor._net_today = [
         {
             "start": "2026-01-01T11:00:00+00:00",
@@ -1342,7 +1339,7 @@ async def test_current_price_handle_sunrise_sunset_callback_invalid_float(
         device=DeviceInfo(identifiers={("d", "sun-invalid")}),
     )
     hass.states.async_set("sensor.price", "bad")
-    now = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
     calls = {"writes": 0}
     sensor.async_write_ha_state = lambda *a, **k: calls.__setitem__(
         "writes", calls["writes"] + 1
@@ -1375,7 +1372,7 @@ async def test_sensor_async_setup_entry_reuses_trackers_and_anniversary_callback
         def __init__(self):
             self.updated = None
             self.reset = 0
-            self.next_anniversary = datetime(2026, 1, 2, tzinfo=timezone.utc).date()
+            self.next_anniversary = datetime(2026, 1, 2, tzinfo=UTC).date()
             self.tax_balance_per_sensor = {}
             self.net_consumption_kwh = 0.0
 
@@ -1485,7 +1482,7 @@ async def test_sensor_async_setup_entry_reuses_trackers_and_anniversary_callback
         entity.async_reset = AsyncMock()
         entity.async_write_ha_state = lambda *a, **k: None
 
-    await scheduled["callback"](datetime(2026, 1, 2, 0, 0, tzinfo=timezone.utc))
+    await scheduled["callback"](datetime(2026, 1, 2, 0, 0, tzinfo=UTC))
     assert existing_netting.reset == 1
     # The bonus limit is counted per calendar year here, so the contract
     # anniversary must leave it alone.
@@ -1532,7 +1529,6 @@ async def test_split_entry_at_sunrise_sunset_bad_timestamps_returns_original(
 ):
     """_split_entry_at_sunrise_sunset returns [entry] for unparsable timestamps."""
     from datetime import datetime as dt
-    from datetime import timezone as tz
 
     sensor = CurrentElectricityPriceSensor(
         hass,
@@ -1545,8 +1541,8 @@ async def test_split_entry_at_sunrise_sunset_bad_timestamps_returns_original(
         device=DeviceInfo(identifiers={("d", "splitfail")}),
     )
     entry = {"start": "not-a-date", "end": "also-not", "value": 0.1}
-    sentinel_sunrise = dt(2025, 6, 1, 5, 0, tzinfo=tz.utc)
-    sentinel_sunset = dt(2025, 6, 1, 21, 0, tzinfo=tz.utc)
+    sentinel_sunrise = dt(2025, 6, 1, 5, 0, tzinfo=UTC)
+    sentinel_sunset = dt(2025, 6, 1, 21, 0, tzinfo=UTC)
     result = sensor._split_entry_at_sunrise_sunset(
         entry, sentinel_sunrise, sentinel_sunset
     )
@@ -1647,7 +1643,7 @@ async def test_scheduled_sun_event_writes_bonus_price(hass: HomeAssistant):
         device=DeviceInfo(identifiers={("d", "sun-event-bonus")}),
     )
     hass.states.async_set("sensor.price", 0.10)
-    now = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
     sunrise = now + timedelta(hours=1)
     calls = {}
     sensor.async_write_ha_state = lambda *a, **k: calls.setdefault("write", True)
@@ -1775,7 +1771,7 @@ async def test_current_price_state_matches_attributes_nextenergy(
         mp.setattr(
             sensor_module.dt_util,
             "now",
-            lambda: datetime(2026, 6, 15, 10, 0, tzinfo=timezone.utc),
+            lambda: datetime(2026, 6, 15, 10, 0, tzinfo=UTC),
         )
         await sensor.async_update()
 
@@ -1789,7 +1785,7 @@ async def test_current_price_state_matches_attributes_nextenergy(
         mp.setattr(
             sensor_module.dt_util,
             "now",
-            lambda: datetime(2026, 6, 15, 2, 0, tzinfo=timezone.utc),
+            lambda: datetime(2026, 6, 15, 2, 0, tzinfo=UTC),
         )
         await sensor.async_update()
 

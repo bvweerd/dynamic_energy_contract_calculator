@@ -16,15 +16,15 @@ from custom_components.dynamic_energy_contract_calculator.entity import (
 
 
 async def _make_sensor(hass: HomeAssistant, **kwargs) -> DynamicEnergySensor:
-    defaults = dict(
-        name="Test",
-        unique_id="uid",
-        energy_sensor="sensor.energy",
-        source_type=SOURCE_TYPE_CONSUMPTION,
-        price_settings={},
-        price_sensor="sensor.price",
-        mode="cost_total",
-    )
+    defaults = {
+        "name": "Test",
+        "unique_id": "uid",
+        "energy_sensor": "sensor.energy",
+        "source_type": SOURCE_TYPE_CONSUMPTION,
+        "price_settings": {},
+        "price_sensor": "sensor.price",
+        "mode": "cost_total",
+    }
     defaults.update(kwargs)
     sensor = DynamicEnergySensor(hass, **defaults)
     return sensor

@@ -1,6 +1,6 @@
 """Regression tests for sensor platform fixes from the full code review."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -149,12 +149,10 @@ async def test_price_lists_are_summed_by_time(hass: HomeAssistant):
     quarters = [
         {
             "start": (
-                datetime(2026, 6, 1, 0, 0, tzinfo=timezone.utc)
-                + timedelta(minutes=15 * i)
+                datetime(2026, 6, 1, 0, 0, tzinfo=UTC) + timedelta(minutes=15 * i)
             ).isoformat(),
             "end": (
-                datetime(2026, 6, 1, 0, 15, tzinfo=timezone.utc)
-                + timedelta(minutes=15 * i)
+                datetime(2026, 6, 1, 0, 15, tzinfo=UTC) + timedelta(minutes=15 * i)
             ).isoformat(),
             "value": 0.01 * i,
         }
@@ -262,7 +260,7 @@ async def test_daily_cost_catches_up_missed_midnights(hass: HomeAssistant):
         mp.setattr(
             sensor_module.dt_util,
             "now",
-            lambda: datetime(2026, 6, 10, 8, 0, tzinfo=timezone.utc),
+            lambda: datetime(2026, 6, 10, 8, 0, tzinfo=UTC),
         )
         await sensor.async_added_to_hass()
 
@@ -298,7 +296,7 @@ async def test_daily_cost_after_missed_reset_charges_only_new_year(hass: HomeAss
         mp.setattr(
             sensor_module.dt_util,
             "now",
-            lambda: datetime(2026, 6, 10, 8, 0, tzinfo=timezone.utc),
+            lambda: datetime(2026, 6, 10, 8, 0, tzinfo=UTC),
         )
         await sensor.async_added_to_hass()
 
@@ -355,7 +353,7 @@ async def test_contract_year_reset_missed_while_down(hass: HomeAssistant):
         "reset_on_contract_anniversary": True,
         "contract_start_date": "2025-06-01",
     }
-    now = datetime(2026, 6, 3, 9, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 6, 3, 9, 0, tzinfo=UTC)
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(sensor_module.dt_util, "now", lambda: now)
 

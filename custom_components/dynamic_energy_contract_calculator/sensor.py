@@ -4,7 +4,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from itertools import pairwise
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -118,7 +118,7 @@ def _parse_timestamp(value: Any) -> datetime | None:
         return value
     if isinstance(value, str):
         try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return datetime.fromisoformat(value)
         except ValueError:
             return None
     return None
@@ -127,7 +127,7 @@ def _parse_timestamp(value: Any) -> datetime | None:
 def _sort_timestamp(value: datetime) -> float:
     """Return a sort key that orders naive and aware datetimes together."""
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc).timestamp()
+        return value.replace(tzinfo=UTC).timestamp()
     return value.timestamp()
 
 
@@ -1050,7 +1050,7 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
                 price_value = float(entry[value_key])
                 # Parse timestamp and round to hour
                 if isinstance(timestamp, str):
-                    dt = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+                    dt = datetime.fromisoformat(timestamp)
                 else:
                     dt = timestamp
 
@@ -1408,9 +1408,7 @@ class CurrentElectricityPriceSensor(BaseUtilitySensor):
                     ts = entry.get("start") or entry.get("time")
                     if isinstance(ts, str):
                         try:
-                            dates_needed.add(
-                                datetime.fromisoformat(ts.replace("Z", "+00:00")).date()
-                            )
+                            dates_needed.add(datetime.fromisoformat(ts).date())
                         except ValueError:
                             pass
         await self._async_prefetch_sun_times(dates_needed)
