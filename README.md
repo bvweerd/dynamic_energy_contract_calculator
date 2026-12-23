@@ -147,7 +147,7 @@ The decree leaves these points open, so they are assumptions:
 
 ## Presets
 
-A preset only overwrites the settings it defines, so you can load several after each other. Load a 2027 preset from 1 January 2027. Check the result against your own contract; the values and sources are in [`const.py`](custom_components/dynamic_energy_contract_calculator/const.py).
+A preset only overwrites the settings it defines, so you can load several after each other. Load a 2027 preset from 1 January 2027. The 2027 presets follow your `vat_percentage`: with `0`, the amounts are filled in including VAT. Check the result against your own contract; the values and sources are in [`const.py`](custom_components/dynamic_energy_contract_calculator/const.py).
 
 | Preset | Sets |
 | --- | --- |
