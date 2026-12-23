@@ -12,6 +12,7 @@ from custom_components.dynamic_energy_contract_calculator.config_flow import (
 from custom_components.dynamic_energy_contract_calculator.const import (
     CONF_PRICE_SENSOR,
     CONF_PRICE_SENSOR_GAS,
+    CONF_PRICE_SETTINGS,
     CONF_SOURCE_TYPE,
     CONF_SOURCES,
     DEFAULT_PRICE_SETTINGS,
@@ -282,6 +283,59 @@ async def test_source_subentry_flow_shows_sources_form_without_input(
     result = await flow.async_step_select_sources()
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "select_sources"
+
+
+async def test_new_source_starts_without_a_sensor(hass: HomeAssistant):
+    """The frontend selects the first sensor of a required field without default."""
+    hass.states.async_set(
+        "sensor.battery_charged",
+        0,
+        {"device_class": "energy", "state_class": "total_increasing"},
+    )
+    flow = SourceSubEntryFlow()
+    flow.hass = hass
+    flow._source_type = SOURCE_TYPE_CONSUMPTION
+
+    form = await flow.async_step_select_sources()
+    assert form["data_schema"]({}) == {CONF_SOURCES: []}
+
+    result = await flow.async_step_select_sources({CONF_SOURCES: []})
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"] == {CONF_SOURCES: "source_sensor_missing"}
+
+
+@pytest.mark.parametrize(
+    ("now", "gas_tax", "electricity_tax"),
+    [("2026-12-31", 0.60066, 0.09161), ("2027-01-02", 0.6163, 0.0880)],
+)
+async def test_new_entry_starts_with_the_statutory_energy_tax(
+    hass: HomeAssistant, freezer, now, gas_tax, electricity_tax
+):
+    freezer.move_to(now)
+    flow = DynamicEnergyCalculatorConfigFlow()
+    flow.hass = hass
+    flow.context = {}
+
+    # Also after a preset that is only about electricity
+    await flow.async_step_load_preset({"supplier_preset": "zonneplan_2026"})
+    assert flow.price_settings["per_unit_government_gas_tax"] == gas_tax
+
+    flow = DynamicEnergyCalculatorConfigFlow()
+    settings = flow.price_settings
+    assert settings["per_unit_government_gas_tax"] == gas_tax
+    assert settings["per_unit_government_electricity_tax"] == electricity_tax
+
+
+@pytest.mark.parametrize("stored", [None, {"vat_percentage": 21.0}])
+async def test_options_do_not_add_gas_tax_to_an_existing_entry(
+    hass: HomeAssistant, stored
+):
+    """Without a stored gas tax nothing is booked, so the form must show 0."""
+    data = {} if stored is None else {CONF_PRICE_SETTINGS: stored}
+    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    flow = DynamicEnergyCalculatorConfigFlow.async_get_options_flow(entry)
+    schema = _build_price_settings_schema(flow.price_settings, [])
+    assert schema({})["per_unit_government_gas_tax"] == 0.0
 
 
 async def test_config_flow_get_supported_subentry_types(hass: HomeAssistant):

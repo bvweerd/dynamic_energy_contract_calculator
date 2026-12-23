@@ -165,6 +165,9 @@
   },
   "config_subentries": {
     "source": {
+      "error": {
+        "source_sensor_missing": "Select at least one sensor."
+      },
       "entry_type": "Energy source",
       "initiate_flow": {
         "user": "Add energy source"
@@ -306,6 +309,10 @@
     }
   },
   "issues": {
+    "gas_tax_missing": {
+      "title": "Gas is calculated without energy tax",
+      "description": "You have a gas meter, but the government gas tax in your price settings is 0. Unless your gas price already includes this tax, your gas costs are too low.\n\nOpen the options of the integration, choose Price Settings and fill in the tax. The statutory rate is now €{rate} per m³, on the same VAT basis as your other amounts. Costs already booked do not change.\n\nDoes your gas price or markup already include the energy tax? Then 0 is right and you can ignore this message."
+    },
     "energy_source_unavailable": {
       "title": "Energy source unavailable",
       "description": "Energy sensor {sensor} is unavailable or has invalid data."

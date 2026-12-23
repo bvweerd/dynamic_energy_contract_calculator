@@ -34,7 +34,7 @@ from .const import (
     SUBENTRY_TYPE_SOURCE,
     SUPPLIER_PRESETS,
 )
-from .tariffs import to_vat_basis
+from .tariffs import energy_tax_updates, to_vat_basis
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -412,7 +412,10 @@ class DynamicEnergyCalculatorConfigFlow(
     def __init__(self) -> None:
         super().__init__()
         self.context: ConfigFlowContext = {}
-        self.price_settings: dict[str, Any] = copy.deepcopy(DEFAULT_PRICE_SETTINGS)
+        self.price_settings: dict[str, Any] = {
+            **copy.deepcopy(DEFAULT_PRICE_SETTINGS),
+            **energy_tax_updates(DEFAULT_PRICE_SETTINGS),
+        }
         self.home_battery: dict[str, Any] = copy.deepcopy(DEFAULT_HOME_BATTERY)
 
     async def async_step_user(
@@ -501,7 +504,10 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Select energy sensors for this source."""
-        if user_input is not None:
+        errors: dict[str, str] = {}
+        if user_input is not None and not user_input.get(CONF_SOURCES):
+            errors[CONF_SOURCES] = "source_sensor_missing"
+        elif user_input is not None:
             return self.async_create_entry(
                 title=self._source_type or "Source",
                 data={
@@ -516,7 +522,8 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
             step_id=STEP_SELECT_SOURCES,
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_SOURCES): selector(
+                    # Without a default the frontend selects the first sensor
+                    vol.Required(CONF_SOURCES, default=[]): selector(
                         {
                             "select": {
                                 "options": all_sensors,
@@ -527,6 +534,7 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
                     )
                 }
             ),
+            errors=errors,
         )
 
     async def async_step_reconfigure(
@@ -535,12 +543,16 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
         """Handle reconfiguration of an existing sub-entry."""
         entry = self._get_entry()
         subentry = self._get_reconfigure_subentry()
-        existing_source_type = subentry.data.get(CONF_SOURCE_TYPE)
-        existing_sources = subentry.data.get(CONF_SOURCES, [])
+        source_type = subentry.data.get(CONF_SOURCE_TYPE)
+        sources = subentry.data.get(CONF_SOURCES, [])
 
+        errors: dict[str, str] = {}
         if user_input is not None:
-            source_type = user_input.get(CONF_SOURCE_TYPE, existing_source_type)
-            sources = user_input.get(CONF_SOURCES, existing_sources)
+            source_type = user_input.get(CONF_SOURCE_TYPE, source_type)
+            sources = user_input.get(CONF_SOURCES, sources)
+            if not sources:
+                errors[CONF_SOURCES] = "source_sensor_missing"
+        if user_input is not None and not errors:
             return self.async_update_and_abort(
                 entry,
                 subentry,
@@ -552,17 +564,15 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
             )
 
         all_sensors = _with_configured(
-            await _get_energy_sensors(self.hass, existing_source_type),
-            existing_sources,
+            await _get_energy_sensors(self.hass, source_type),
+            sources,
         )
 
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=vol.Schema(
                 {
-                    vol.Required(
-                        CONF_SOURCE_TYPE, default=existing_source_type
-                    ): selector(
+                    vol.Required(CONF_SOURCE_TYPE, default=source_type): selector(
                         {
                             "select": {
                                 "options": [
@@ -574,7 +584,7 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
                             }
                         }
                     ),
-                    vol.Required(CONF_SOURCES, default=existing_sources): selector(
+                    vol.Required(CONF_SOURCES, default=sources): selector(
                         {
                             "select": {
                                 "options": all_sensors,
@@ -585,6 +595,7 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
                     ),
                 }
             ),
+            errors=errors,
         )
 
 
@@ -596,10 +607,13 @@ class DynamicEnergyCalculatorOptionsFlowHandler(
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         self.price_settings: dict[str, Any] = copy.deepcopy(
             config_entry.options.get(
-                CONF_PRICE_SETTINGS,
-                config_entry.data.get(CONF_PRICE_SETTINGS, DEFAULT_PRICE_SETTINGS),
+                CONF_PRICE_SETTINGS, config_entry.data.get(CONF_PRICE_SETTINGS)
             )
+            or {**DEFAULT_PRICE_SETTINGS, "per_unit_government_gas_tax": 0.0}
         )
+        # Without this setting, costs are booked without gas tax. The form must
+        # show that amount and not the default for new installations.
+        self.price_settings.setdefault("per_unit_government_gas_tax", 0.0)
         self.home_battery: dict[str, Any] = {
             **copy.deepcopy(DEFAULT_HOME_BATTERY),
             **config_entry.options.get(

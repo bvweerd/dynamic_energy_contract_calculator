@@ -29,6 +29,15 @@ def to_vat_basis(price_settings: dict[str, Any]) -> float:
     return float(_STATUTORY_VAT_FACTOR / (1 + vat_percentage / 100))
 
 
+def statutory_gas_tax(price_settings: dict[str, Any]) -> float:
+    """Return the current energy tax per m³ on the user's own VAT basis."""
+    key = "per_unit_government_gas_tax"
+    rate: Any = DEFAULT_PRICE_SETTINGS[key]
+    if dt_util.now().date() >= ENERGY_TAX_2027_START:
+        rate = PRESET_ENERGY_TAX_2027[key]
+    return float(rate) * to_vat_basis(price_settings)
+
+
 def energy_tax_updates(price_settings: dict[str, Any]) -> dict[str, float]:
     """Return the settings that still hold an energy tax from before 2027.
 

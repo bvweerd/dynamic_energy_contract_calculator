@@ -165,6 +165,9 @@
   },
   "config_subentries": {
     "source": {
+      "error": {
+        "source_sensor_missing": "Kies minstens één sensor."
+      },
       "entry_type": "Energiebron",
       "initiate_flow": {
         "user": "Energiebron toevoegen"
@@ -306,6 +309,10 @@
     }
   },
   "issues": {
+    "gas_tax_missing": {
+      "title": "Gas wordt zonder energiebelasting berekend",
+      "description": "Je hebt een gasmeter, maar de gasbelasting in je prijsinstellingen is 0. Als deze belasting niet al in je gasprijs zit, zijn je gaskosten te laag.\n\nOpen de opties van de integratie, kies Price Settings en vul de belasting in. Het wettelijke tarief is nu € {rate} per m³, op dezelfde btw-basis als je andere bedragen. Kosten die al geboekt zijn, veranderen niet.\n\nZit de energiebelasting al in je gasprijs of opslag? Dan klopt 0 en kun je deze melding negeren."
+    },
     "energy_source_unavailable": {
       "title": "Energiebron niet beschikbaar",
       "description": "Energiebron {sensor} is niet beschikbaar of ongeldig."

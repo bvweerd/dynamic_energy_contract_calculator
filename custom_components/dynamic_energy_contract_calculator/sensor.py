@@ -54,7 +54,7 @@ from .summary_sensors import (
     TotalCostSensor,
     TotalEnergyCostSensor,
 )
-from .tariffs import energy_tax_updates
+from .tariffs import energy_tax_updates, statutory_gas_tax
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -424,6 +424,7 @@ async def async_setup_entry(
         storage_tax_tracker.async_start()
 
     _async_update_year_issues(hass, price_settings)
+    _async_update_gas_tax_issue(hass, entry, price_settings)
 
     daily_sensors: list[DailyCostSensor] = [daily_electricity, daily_gas]
 
@@ -437,6 +438,7 @@ async def async_setup_entry(
         for daily_sensor in daily_sensors:
             await daily_sensor._handle_daily_addition(now)
         _async_update_year_issues(hass, price_settings)
+        _async_update_gas_tax_issue(hass, entry, price_settings)
 
     # Run at midnight every day; unsubscribe when entry is unloaded
     entry.async_on_unload(
@@ -494,6 +496,32 @@ def _async_update_year_issues(
         )
     else:
         async_clear_issue(hass, "netting_ended")
+
+
+@callback
+def _async_update_gas_tax_issue(
+    hass: HomeAssistant, entry: ConfigEntry, price_settings: dict[str, Any]
+) -> None:
+    """Point out that gas is booked without energy tax.
+
+    Not fixable: 0 is right when the price or the markup already includes the
+    tax, and only then the user can ignore the message for good.
+    """
+    has_gas = any(
+        subentry.data.get(CONF_SOURCE_TYPE) == SOURCE_TYPE_GAS
+        and subentry.data.get(CONF_SOURCES)
+        for subentry in entry.subentries.values()
+    )
+    if has_gas and not price_settings.get("per_unit_government_gas_tax"):
+        async_report_issue(
+            hass,
+            "gas_tax_missing",
+            "gas_tax_missing",
+            {"rate": f"{statutory_gas_tax(price_settings):.4f}"},
+            severity=IssueSeverity.WARNING,
+        )
+    else:
+        async_clear_issue(hass, "gas_tax_missing")
 
 
 @callback
