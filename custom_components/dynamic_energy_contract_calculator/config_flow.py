@@ -34,6 +34,7 @@ from .const import (
     SUBENTRY_TYPE_SOURCE,
     SUPPLIER_PRESETS,
 )
+from .tariffs import to_vat_basis
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -141,9 +142,18 @@ def _apply_preset(
 ) -> dict[str, Any]:
     """Apply a supplier preset to current price settings.
 
-    Detects the preset type and only updates relevant fields.
+    Detects the preset type and only updates relevant fields. Amounts in a preset
+    exclude VAT; without a VAT percentage of its own, it follows the user's.
     Returns a new dict with the updated settings.
     """
+    if "vat_percentage" not in preset:
+        factor = to_vat_basis(price_settings)
+        preset = {
+            key: round(value * factor, 5)
+            if key in GAS_CORE_FIELDS | ELECTRICITY_CORE_FIELDS
+            else value
+            for key, value in preset.items()
+        }
     result = dict(price_settings)
     has_gas = any(preset.get(field, 0) != 0 for field in GAS_CORE_FIELDS)
     has_electricity = any(

@@ -17,6 +17,18 @@ _STATUTORY_VAT_FACTOR = 1.21
 _TOLERANCE = 0.0002
 
 
+def to_vat_basis(price_settings: dict[str, Any]) -> float:
+    """Return the factor from an amount without VAT to the user's own basis.
+
+    1 when the integration adds the statutory VAT. Users whose price sensor
+    includes VAT enter all amounts including it, with a VAT percentage of 0.
+    """
+    vat_percentage = price_settings.get(
+        "vat_percentage", DEFAULT_PRICE_SETTINGS["vat_percentage"]
+    )
+    return float(_STATUTORY_VAT_FACTOR / (1 + vat_percentage / 100))
+
+
 def energy_tax_updates(price_settings: dict[str, Any]) -> dict[str, float]:
     """Return the settings that still hold an energy tax from before 2027.
 
@@ -27,10 +39,7 @@ def energy_tax_updates(price_settings: dict[str, Any]) -> dict[str, float]:
     """
     if dt_util.now().date() < ENERGY_TAX_2027_START:
         return {}
-    vat_percentage = price_settings.get(
-        "vat_percentage", DEFAULT_PRICE_SETTINGS["vat_percentage"]
-    )
-    to_setting = _STATUTORY_VAT_FACTOR / (1 + vat_percentage / 100)
+    to_setting = to_vat_basis(price_settings)
     return {
         key: round(PRESET_ENERGY_TAX_2027[key] * to_setting, 5)
         for key, old_rates in OUTDATED_ENERGY_TAX.items()

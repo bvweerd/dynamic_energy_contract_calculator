@@ -246,7 +246,7 @@ PRESET_ENERGY_TAX_2027 = {
 OUTDATED_ENERGY_TAX: dict[str, tuple[float, ...]] = {
     "per_unit_government_electricity_tax": (0.09161, 0.10154, 0.1088),
     "per_unit_government_gas_tax": (0.60066, 0.57816, 0.58301),
-    "per_day_government_electricity_tax_rebate": (1.42411, 1.17707, 1.42975),
+    "per_day_government_electricity_tax_rebate": (1.42411, 1.17707, 1.43822, 1.42975),
 }
 
 # Zonneplan 2027: only what Zonneplan has published for 2027, on
@@ -254,7 +254,8 @@ OUTDATED_ENERGY_TAX: dict[str, tuple[float, ...]] = {
 # and https://www.zonneplan.nl/energie/zonnebonus. The purchase allowance is now
 # part of the bonus: from sunrise to sunset, up to 7,500 kWh. Only the 10% also
 # needs a positive price. The amount of the allowance, the standing charge and
-# the grid fees are left out, so they keep the user's own values.
+# the grid fees are left out, so they keep the user's own values, and with them
+# the VAT percentage: those amounts may have been entered including VAT.
 PRESET_ZONNEPLAN_2027 = {
     "per_unit_government_electricity_tax": PRESET_ENERGY_TAX_2027[
         "per_unit_government_electricity_tax"
@@ -262,7 +263,6 @@ PRESET_ZONNEPLAN_2027 = {
     "per_day_government_electricity_tax_rebate": PRESET_ENERGY_TAX_2027[
         "per_day_government_electricity_tax_rebate"
     ],
-    "vat_percentage": 21.0,
     "production_price_include_vat": False,
     "netting_enabled": False,
     "average_prices_to_hourly": False,

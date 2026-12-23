@@ -181,6 +181,8 @@ def _energy_tax_issue(hass):
         ),
         ((2027, 1, 1), {"per_unit_government_gas_tax": 0.60066}, True),
         ((2027, 1, 1), {"per_day_government_electricity_tax_rebate": 1.42411}, True),
+        # €524.95 per year, the rebate of 2025
+        ((2027, 1, 1), {"per_day_government_electricity_tax_rebate": 1.43822}, True),
         ((2027, 1, 1), {"per_unit_government_electricity_tax": 0.0}, False),
         ((2027, 1, 1), PRESET_ENERGY_TAX_2027, False),
     ],

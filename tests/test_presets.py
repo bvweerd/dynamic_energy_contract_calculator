@@ -264,3 +264,29 @@ def test_grid_presets_match_the_published_household_totals():
         assert len(electricity) == len(gas) == 1
         per_day = sum(electricity.values()) + sum(gas.values())
         assert abs(per_day * 365 * 1.21 - total) < 0.03
+
+
+@pytest.mark.parametrize(
+    "name",
+    [n for n, p in SUPPLIER_PRESETS.items() if n.endswith("_2027")],
+)
+def test_presets_for_2027_follow_the_vat_basis_of_the_user(name):
+    """With a price sensor that includes VAT, all amounts are entered including it."""
+    preset = SUPPLIER_PRESETS[name]
+    markup = "per_unit_supplier_electricity_markup"
+    including = _apply_preset(
+        {**DEFAULT_PRICE_SETTINGS, "vat_percentage": 0.0, markup: 0.02}, preset
+    )
+    excluding = _apply_preset(
+        {**DEFAULT_PRICE_SETTINGS, "vat_percentage": 21.0, markup: 0.02}, preset
+    )
+
+    # The user's own amounts and VAT setting belong together
+    assert including["vat_percentage"] == 0.0
+    assert including[markup] == excluding[markup] == 0.02
+    for key, value in preset.items():
+        assert excluding[key] == value
+        if key.startswith(("per_unit_", "per_day_")):
+            assert including[key] == pytest.approx(value * 1.21, abs=0.00001)
+        else:
+            assert including[key] == value
