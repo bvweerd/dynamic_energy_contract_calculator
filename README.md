@@ -46,6 +46,8 @@ Enter all amounts **excluding VAT**. If your price sensor already includes VAT, 
 | `solar_bonus_*`, `other_feed_in_device` | [Solar bonus](#solar-bonus) |
 | `contract_start_date`, `reset_on_contract_anniversary` | Reset all meters on each contract anniversary |
 
+New installations start with the statutory energy tax on gas. With a gas meter and a gas tax of `0`, a message appears under **Settings → Repairs**. If your gas price already includes the tax, as with an all-in fixed price, `0` is right and you can ignore the message.
+
 ### New tariffs on 1 January
 
 Taxes and grid fees change every year. The integration does not fetch them.

@@ -256,6 +256,57 @@ async def test_energy_tax_over_the_turn_of_the_year(hass, freezer, restart):
     )
 
 
+def _gas_tax_issue(hass):
+    return ir.async_get(hass).async_get_issue(DOMAIN, "gas_tax_missing")
+
+
+@pytest.mark.parametrize(
+    ("source_type", "settings", "reported"),
+    [
+        (SOURCE_TYPE_GAS, {}, True),
+        (SOURCE_TYPE_GAS, {"per_unit_government_gas_tax": 0.0}, True),
+        (SOURCE_TYPE_GAS, {"per_unit_government_gas_tax": 0.60066}, False),
+        (SOURCE_TYPE_CONSUMPTION, {"per_unit_government_gas_tax": 0.0}, False),
+    ],
+)
+async def test_gas_without_energy_tax_is_reported(
+    hass, source_type, settings, reported
+):
+    entry = await _setup(hass, {"sensor.meter": source_type}, **settings)
+    assert (_gas_tax_issue(hass) is not None) is reported
+    # Only a message: the amounts of the user stay as they are
+    assert entry.data[CONF_PRICE_SETTINGS] == {**SETTINGS, **settings}
+    assert not entry.options
+
+
+@pytest.mark.parametrize(
+    ("year", "vat_percentage", "rate"),
+    [(2026, 21, "0.6007"), (2026, 0, "0.7268"), (2027, 21, "0.6163")],
+)
+async def test_gas_tax_message_names_the_rate_to_fill_in(
+    hass, freezer, year, vat_percentage, rate
+):
+    freezer.move_to(datetime(year, 6, 1, 12, 0, tzinfo=AMS))
+    await _setup(hass, {"sensor.meter": SOURCE_TYPE_GAS}, vat_percentage=vat_percentage)
+    assert _gas_tax_issue(hass).translation_placeholders == {"rate": rate}
+
+
+async def test_ignored_gas_tax_message_stays_ignored(hass, freezer):
+    """A gas price that includes the tax: 0 is right."""
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=AMS))
+    entry = await _setup(hass, {"sensor.meter": SOURCE_TYPE_GAS})
+    ir.async_ignore_issue(hass, DOMAIN, "gas_tax_missing", True)
+
+    await _midnight(hass, freezer, 2026, 12, 31)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _gas_tax_issue(hass).dismissed_version is not None
+
+    await _reading(hass, "sensor.meter", 100, "m³")
+    await _reading(hass, "sensor.meter", 110, "m³")
+    assert _value(hass, "sensor_meter_cost_total") == pytest.approx(10 * 0.20 * 1.21)
+
+
 async def test_energy_tax_fix_keeps_the_vat_basis(hass, freezer):
     freezer.move_to(datetime(2027, 1, 1, 12, 0, tzinfo=AMS))
     entry = await _setup(
