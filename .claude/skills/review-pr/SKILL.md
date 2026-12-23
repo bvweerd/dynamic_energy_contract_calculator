@@ -5,14 +5,7 @@ description: Thoroughly review a pull request
 
 # Review PR <number>
 
-1. Fetch PR diff: `gh pr diff <number>`
-2. Fetch PR details: `gh pr view <number> --json title,body,files,reviews`
-3. Analyze:
-   - Correctness of the implementation
-   - Test coverage (are there tests for the changes?)
-   - Code style (ruff/mypy strict compliance, type hints on all public functions)
-   - HA conventions (async def for I/O, proper entity inheritance)
-   - Potential bugs or edge cases (e.g. sensor resets, negative prices, VAT handling)
-   - Breaking changes (config entry schema changes need migration)
-4. Write review comments as a markdown list
-5. Post comments via: `gh pr review <number> --comment --body "<your review>"`
+1. `gh pr view <number> --json title,body,files,reviews` and `gh pr diff <number>`
+2. Check correctness, tests for the change, the rules in `CLAUDE.md`, and the cases that go wrong here: meter resets, negative prices, VAT, netting, year and DST boundaries, restored state
+3. A changed config entry, unique ID or storage format needs a migration
+4. Post the findings: `gh pr review <number> --comment --body "<review>"`

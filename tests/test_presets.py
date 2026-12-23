@@ -30,15 +30,15 @@ def test_zonneplan_preset_structure():
     # Test consumption costs (exclusive VAT - will be multiplied by 1.21)
     # Updated to 2026 tariffs
     assert abs(preset["per_unit_supplier_electricity_markup"] - 0.01653) < 0.00001
-    assert abs(preset["per_unit_government_electricity_tax"] - 0.09157) < 0.00001
+    assert abs(preset["per_unit_government_electricity_tax"] - 0.09161) < 0.00001
     assert (
-        abs(preset["per_day_supplier_electricity_standing_charge"] - 0.14343) < 0.00001
+        abs(preset["per_day_supplier_electricity_standing_charge"] - 0.17355) < 0.00001
     )
     assert (
-        abs(preset["per_day_grid_operator_electricity_connection_fee"] - 0.92098)
+        abs(preset["per_day_grid_operator_electricity_connection_fee"] - 1.11438)
         < 0.00001
     )
-    assert abs(preset["per_day_government_electricity_tax_rebate"] - 1.17707) < 0.00001
+    assert abs(preset["per_day_government_electricity_tax_rebate"] - 1.42411) < 0.00001
 
     # Test production revenue (no VAT on production compensation)
     assert (
@@ -76,28 +76,28 @@ def test_zonneplan_vat_calculation():
         < 0.0001
     )
 
-    # Energiebelasting 2026: €0.1108 inclusive (0.09157 * 1.21)
+    # Energiebelasting 2026: €0.1108 inclusive (0.09161 * 1.21)
     assert (
         abs((preset["per_unit_government_electricity_tax"] * vat_factor) - 0.1108)
         < 0.0001
     )
 
     # Test daily costs: (exclusive * 1.21) should match original daily inclusive
-    # Vaste leveringskosten 2026: €5.28/month = ~€0.17/day inclusive
+    # Vaste leveringskosten 2026: €6.39/month = €0.21/day inclusive
     daily_standing_charge_incl = (
         preset["per_day_supplier_electricity_standing_charge"] * vat_factor
     )
-    assert abs(daily_standing_charge_incl - (5.28 / 30.416667)) < 0.005
+    assert abs(daily_standing_charge_incl - 0.21) < 0.005
 
-    # Netbeheerkosten 2026: €33.90/month = ~€1.11/day inclusive
+    # Netbeheerkosten 2026: €41.01/month = €1.35/day inclusive
     daily_connection_fee_incl = (
         preset["per_day_grid_operator_electricity_connection_fee"] * vat_factor
     )
-    assert abs(daily_connection_fee_incl - (33.90 / 30.416667)) < 0.005
+    assert abs(daily_connection_fee_incl - (41.01 / 30.416667)) < 0.005
 
-    # Vermindering energiebelasting 2026: €43.33/month = ~€1.42/day inclusive
+    # Vermindering energiebelasting 2026: €628.96/year = €1.72/day inclusive
     daily_rebate_incl = preset["per_day_government_electricity_tax_rebate"] * vat_factor
-    assert abs(daily_rebate_incl - (43.33 / 30.416667)) < 0.005
+    assert abs(daily_rebate_incl - (628.96 / 365)) < 0.005
 
 
 def test_zonneplan_daily_costs_calculation():
@@ -109,29 +109,29 @@ def test_zonneplan_daily_costs_calculation():
     # Using 30.416667 days per month (365/12)
     days_per_month = 30.416667
 
-    # Vaste leveringskosten 2026: €5.28 per maand (inclusive VAT)
+    # Vaste leveringskosten 2026: €6.39 per maand (inclusive VAT)
     monthly_standing_charge = (
         preset["per_day_supplier_electricity_standing_charge"]
         * days_per_month
         * vat_factor
     )
-    assert abs(monthly_standing_charge - 5.28) < 0.15
+    assert abs(monthly_standing_charge - 6.39) < 0.01
 
-    # Netbeheerkosten 2026: €33.90 per maand (inclusive VAT)
+    # Netbeheerkosten 2026: €41.01 per maand (inclusive VAT)
     monthly_connection_fee = (
         preset["per_day_grid_operator_electricity_connection_fee"]
         * days_per_month
         * vat_factor
     )
-    assert abs(monthly_connection_fee - 33.90) < 0.10
+    assert abs(monthly_connection_fee - 41.01) < 0.01
 
-    # Vermindering energiebelasting 2026: €43.33 per maand (inclusive VAT)
+    # Vermindering energiebelasting 2026: €52.41 per maand (inclusive VAT)
     monthly_rebate = (
         preset["per_day_government_electricity_tax_rebate"]
         * days_per_month
         * vat_factor
     )
-    assert abs(monthly_rebate - 43.33) < 0.01
+    assert abs(monthly_rebate - 628.96 / 12) < 0.01
 
 
 def test_nextenergy_preset_exists():
@@ -214,3 +214,79 @@ def test_nextenergy_and_greenchoice_presets_compose():
 
     # And the gas tariffs are loaded
     assert combined["per_unit_supplier_gas_markup"] == pytest.approx(0.41050)
+
+
+def test_greenchoice_fixed_costs_are_not_swapped():
+    """Greenchoice charges €98.26 per year; the rest is for the grid operator."""
+    standing = PRESET_GREENCHOICE_GAS_2026["per_day_supplier_gas_standing_charge"]
+    grid = PRESET_GREENCHOICE_GAS_2026["per_day_grid_operator_gas_connection_fee"]
+    assert standing * 365 * 1.21 == pytest.approx(98.26, abs=0.01)
+    # The total the preset has always booked
+    assert standing + grid == pytest.approx(0.66109)
+
+
+def test_preset_keeps_the_contract_start_date():
+    """Loading a preset must not wipe the date the user entered."""
+    current = {**DEFAULT_PRICE_SETTINGS, "contract_start_date": "2025-05-01"}
+    for preset in SUPPLIER_PRESETS.values():
+        assert _apply_preset(current, preset)["contract_start_date"] == "2025-05-01"
+
+
+def test_zonneplan_rebate_is_the_statutory_amount():
+    """€519.80 per year without VAT (Belastingdienst, 2026)."""
+    rebate = PRESET_ZONNEPLAN_2026["per_day_government_electricity_tax_rebate"]
+    assert rebate * 365 == pytest.approx(519.80, abs=0.01)
+
+
+def test_energy_tax_2027_preset_changes_only_the_energy_tax():
+    """It must be safe to load on top of any supplier's tariffs."""
+    current = _apply_preset(dict(DEFAULT_PRICE_SETTINGS), PRESET_ZONNEPLAN_2026)
+    result = _apply_preset(current, SUPPLIER_PRESETS["energy_tax_2027"])
+    changed = {key for key in result if result[key] != current.get(key)}
+    assert changed == {
+        "per_unit_government_electricity_tax",
+        "per_unit_government_gas_tax",
+        "per_day_government_electricity_tax_rebate",
+    }
+
+
+def test_presets_for_2027_do_not_net():
+    for name, preset in SUPPLIER_PRESETS.items():
+        if name.endswith("_2027"):
+            assert not preset.get("netting_enabled")
+
+
+def test_grid_presets_match_the_published_household_totals():
+    """The ACM totals for 2027, including VAT, for 3x25A and average gas use."""
+    for operator, total in (("liander", 878.80), ("stedin", 914.47)):
+        electricity = SUPPLIER_PRESETS[f"grid_{operator}_electricity_2027"]
+        gas = SUPPLIER_PRESETS[f"grid_{operator}_gas_2027"]
+        assert len(electricity) == len(gas) == 1
+        per_day = sum(electricity.values()) + sum(gas.values())
+        assert abs(per_day * 365 * 1.21 - total) < 0.03
+
+
+@pytest.mark.parametrize(
+    "name",
+    [n for n, p in SUPPLIER_PRESETS.items() if n.endswith("_2027")],
+)
+def test_presets_for_2027_follow_the_vat_basis_of_the_user(name):
+    """With a price sensor that includes VAT, all amounts are entered including it."""
+    preset = SUPPLIER_PRESETS[name]
+    markup = "per_unit_supplier_electricity_markup"
+    including = _apply_preset(
+        {**DEFAULT_PRICE_SETTINGS, "vat_percentage": 0.0, markup: 0.02}, preset
+    )
+    excluding = _apply_preset(
+        {**DEFAULT_PRICE_SETTINGS, "vat_percentage": 21.0, markup: 0.02}, preset
+    )
+
+    # The user's own amounts and VAT setting belong together
+    assert including["vat_percentage"] == 0.0
+    assert including[markup] == excluding[markup] == 0.02
+    for key, value in preset.items():
+        assert excluding[key] == value
+        if key.startswith(("per_unit_", "per_day_")):
+            assert including[key] == pytest.approx(value * 1.21, abs=0.00001)
+        else:
+            assert including[key] == value

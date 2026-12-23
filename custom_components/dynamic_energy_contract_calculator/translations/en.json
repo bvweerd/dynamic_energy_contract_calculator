@@ -25,12 +25,12 @@
         "title": "Dynamic Energy Contract Calculator",
         "description": "Configure price settings and load supplier presets. Energy sources are added as sub-entries after setup.",
         "data": {
-          "action": "Select option: Load Preset, Price Settings, or Finish"
+          "action": "Select option: Load Preset, Price Settings, Home Battery, or Finish"
         }
       },
       "load_preset": {
         "title": "Load Supplier Preset",
-        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. 'NextEnergy 2026' carries the Zonnebonus terms only, because NextEnergy does not publish its supply tariffs. Choose 'None' to keep current settings.",
+        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. The NextEnergy presets do not contain supply tariffs, because NextEnergy does not publish them. Choose 'None' to keep current settings. 'Energy Tax 2027' sets only the government energy tax and rebate. The 'Grid ... 2027' presets set only the grid operator fee, for electricity up to 3x25A or for gas up to a G6 meter and 500 to 4,000 m³ per year. Do not load a 2027 preset before 1 January 2027.",
         "data": {
           "supplier_preset": "Supplier preset"
         }
@@ -43,8 +43,8 @@
           "per_unit_supplier_electricity_markup": "Electricity markup per kWh",
           "per_unit_supplier_electricity_production_markup": "Electricity production compensation per kWh",
           "production_price_include_vat": "Apply VAT to production price",
-          "netting_enabled": "Enable netting (salderingsregeling)",
-          "average_prices_to_hourly": "Average quarter-hour prices to hourly",
+          "netting_enabled": "Enable netting (salderingsregeling, until 31 December 2026)",
+          "average_prices_to_hourly": "Average quarter-hour prices to hourly (current price sensors only)",
           "per_unit_government_electricity_tax": "Electricity tax per kWh",
           "vat_percentage": "VAT percentage",
           "per_day_grid_operator_electricity_connection_fee": "Electricity connection fee per day",
@@ -62,10 +62,33 @@
           "solar_bonus_start_hour": "Solar bonus start hour (fixed window only, NextEnergy 6)",
           "solar_bonus_end_hour": "Solar bonus end hour (fixed window only, NextEnergy 22)",
           "solar_bonus_limit_period": "Solar bonus limit period",
+          "solar_bonus_annual_euro_limit": "Solar bonus maximum per year in €, counted from 2027 (0 = none, NextEnergy 75)",
+          "solar_bonus_limits_production_markup": "Pay the production compensation only within the solar bonus window and kWh limit (Zonneplan from 2027)",
+          "solar_bonus_solar_only": "No solar bonus with a battery, V2G car or wind turbine (NextEnergy from 2027)",
+          "other_feed_in_device": "I have a battery, a car that feeds back (V2G) or a wind turbine",
           "contract_start_date": "Contract start date",
           "reset_on_contract_anniversary": "Reset all meters on contract anniversary"
         }
+      },
+      "home_battery": {
+        "title": "Home battery: storage tax correction",
+        "description": "From 1 January 2027 a supplier may leave grid energy that you only store in a home battery and feed back out of the energy tax. This option estimates that amount. It is off by default and the result is only an estimate.\n\nTaking part is voluntary for suppliers, and your supplier decides what you get. Ask your supplier whether it takes part and whether your battery qualifies: control by a third party may exclude it.\n\nThe electricity sources of this integration must be the meters of your grid connection. If you select several batteries, do not add a sensor that is the total of the others.",
+        "data": {
+          "enabled": "Estimate the storage tax correction",
+          "start_date": "Start date (1 January 2027 or later)",
+          "charge_sensors": "Energy into the battery (cumulative)",
+          "discharge_sensors": "Energy out of the battery (cumulative)",
+          "efficiency": "Energy that comes out again, in % (assumption)",
+          "capacity": "Usable capacity of all batteries in kWh (0 = unknown)",
+          "include_vat": "Include VAT in the correction (assumption)",
+          "include_in_total": "Subtract the estimate from the net energy cost"
+        }
       }
+    },
+    "error": {
+      "start_too_early": "The correction does not exist before 1 January 2027.",
+      "battery_sensor_missing": "Select at least one sensor.",
+      "sensor_used_twice": "This sensor is already used as a grid meter or as the other battery sensor."
     }
   },
   "options": {
@@ -74,12 +97,12 @@
         "title": "Dynamic Energy Contract Calculator",
         "description": "Update price settings and supplier presets. Energy sources are managed as sub-entries.",
         "data": {
-          "action": "Select option: Load Preset, Price Settings, or Finish"
+          "action": "Select option: Load Preset, Price Settings, Home Battery, or Finish"
         }
       },
       "load_preset": {
         "title": "Load Supplier Preset",
-        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. 'NextEnergy 2026' carries the Zonnebonus terms only, because NextEnergy does not publish its supply tariffs. Choose 'None' to keep current settings.",
+        "description": "Select a predefined supplier configuration. A preset only overwrites the settings it defines, so values it leaves out keep whatever you configured. The NextEnergy presets do not contain supply tariffs, because NextEnergy does not publish them. Choose 'None' to keep current settings. 'Energy Tax 2027' sets only the government energy tax and rebate. The 'Grid ... 2027' presets set only the grid operator fee, for electricity up to 3x25A or for gas up to a G6 meter and 500 to 4,000 m³ per year. Do not load a 2027 preset before 1 January 2027.",
         "data": {
           "supplier_preset": "Supplier preset"
         }
@@ -92,8 +115,8 @@
           "per_unit_supplier_electricity_markup": "Electricity markup per kWh",
           "per_unit_supplier_electricity_production_markup": "Electricity production compensation per kWh",
           "production_price_include_vat": "Apply VAT to production price",
-          "netting_enabled": "Enable netting (salderingsregeling)",
-          "average_prices_to_hourly": "Average quarter-hour prices to hourly",
+          "netting_enabled": "Enable netting (salderingsregeling, until 31 December 2026)",
+          "average_prices_to_hourly": "Average quarter-hour prices to hourly (current price sensors only)",
           "per_unit_government_electricity_tax": "Electricity tax per kWh",
           "vat_percentage": "VAT percentage",
           "per_day_grid_operator_electricity_connection_fee": "Electricity connection fee per day",
@@ -111,14 +134,40 @@
           "solar_bonus_start_hour": "Solar bonus start hour (fixed window only, NextEnergy 6)",
           "solar_bonus_end_hour": "Solar bonus end hour (fixed window only, NextEnergy 22)",
           "solar_bonus_limit_period": "Solar bonus limit period",
+          "solar_bonus_annual_euro_limit": "Solar bonus maximum per year in €, counted from 2027 (0 = none, NextEnergy 75)",
+          "solar_bonus_limits_production_markup": "Pay the production compensation only within the solar bonus window and kWh limit (Zonneplan from 2027)",
+          "solar_bonus_solar_only": "No solar bonus with a battery, V2G car or wind turbine (NextEnergy from 2027)",
+          "other_feed_in_device": "I have a battery, a car that feeds back (V2G) or a wind turbine",
           "contract_start_date": "Contract start date",
           "reset_on_contract_anniversary": "Reset all meters on contract anniversary"
         }
+      },
+      "home_battery": {
+        "title": "Home battery: storage tax correction",
+        "description": "From 1 January 2027 a supplier may leave grid energy that you only store in a home battery and feed back out of the energy tax. This option estimates that amount. It is off by default and the result is only an estimate.\n\nTaking part is voluntary for suppliers, and your supplier decides what you get. Ask your supplier whether it takes part and whether your battery qualifies: control by a third party may exclude it.\n\nThe electricity sources of this integration must be the meters of your grid connection. If you select several batteries, do not add a sensor that is the total of the others.",
+        "data": {
+          "enabled": "Estimate the storage tax correction",
+          "start_date": "Start date (1 January 2027 or later)",
+          "charge_sensors": "Energy into the battery (cumulative)",
+          "discharge_sensors": "Energy out of the battery (cumulative)",
+          "efficiency": "Energy that comes out again, in % (assumption)",
+          "capacity": "Usable capacity of all batteries in kWh (0 = unknown)",
+          "include_vat": "Include VAT in the correction (assumption)",
+          "include_in_total": "Subtract the estimate from the net energy cost"
+        }
       }
+    },
+    "error": {
+      "start_too_early": "The correction does not exist before 1 January 2027.",
+      "battery_sensor_missing": "Select at least one sensor.",
+      "sensor_used_twice": "This sensor is already used as a grid meter or as the other battery sensor."
     }
   },
   "config_subentries": {
     "source": {
+      "error": {
+        "source_sensor_missing": "Select at least one sensor."
+      },
       "entry_type": "Energy source",
       "initiate_flow": {
         "user": "Add energy source"
@@ -201,28 +250,69 @@
   },
   "entity": {
     "sensor": {
-      "kwh_total": {"name": "Total kWh"},
-      "cost_total": {"name": "Total Cost"},
-      "profit_total": {"name": "Total Profit"},
-      "kwh_during_cost_total": {"name": "kWh During Cost"},
-      "kwh_during_profit_total": {"name": "kWh During Profit"},
-      "m3_total": {"name": "Total m³"},
-      "daily_electricity_cost_total": {"name": "Electricity Contract Fixed Costs (Total)"},
-      "daily_gas_cost_total": {"name": "Gas Contract Fixed Costs (Total)"},
-      "net_total_cost": {"name": "Net Energy Cost (Total)"},
-      "total_energy_cost": {"name": "Energy Contract Cost (Total)"},
-      "current_consumption_price": {"name": "Current Consumption Price"},
-      "current_production_price": {"name": "Current Production Price"},
-      "current_gas_consumption_price": {"name": "Current Gas Consumption Price"},
-      "solar_bonus_total": {"name": "Solar Bonus (Total)"}
+      "kwh_total": {
+        "name": "Total kWh"
+      },
+      "cost_total": {
+        "name": "Total Cost"
+      },
+      "profit_total": {
+        "name": "Total Profit"
+      },
+      "kwh_during_cost_total": {
+        "name": "kWh During Cost"
+      },
+      "kwh_during_profit_total": {
+        "name": "kWh During Profit"
+      },
+      "m3_total": {
+        "name": "Total m³"
+      },
+      "daily_electricity_cost_total": {
+        "name": "Electricity Contract Fixed Costs (Total)"
+      },
+      "daily_gas_cost_total": {
+        "name": "Gas Contract Fixed Costs (Total)"
+      },
+      "net_total_cost": {
+        "name": "Net Energy Cost (Total)"
+      },
+      "total_energy_cost": {
+        "name": "Energy Contract Cost (Total)"
+      },
+      "current_consumption_price": {
+        "name": "Current Consumption Price"
+      },
+      "current_production_price": {
+        "name": "Current Production Price"
+      },
+      "current_gas_consumption_price": {
+        "name": "Current Gas Consumption Price"
+      },
+      "solar_bonus_total": {
+        "name": "Solar Bonus (Total)"
+      },
+      "storage_tax_correction": {
+        "name": "Storage Tax Correction (Estimate)"
+      }
     },
     "binary_sensor": {
-      "solar_bonus_active": {"name": "Solar Bonus Active"},
-      "production_price_positive": {"name": "Production Price Positive"},
-      "delivery_price_positive": {"name": "Delivery Price Positive"}
+      "solar_bonus_active": {
+        "name": "Solar Bonus Active"
+      },
+      "production_price_positive": {
+        "name": "Production Price Positive"
+      },
+      "delivery_price_positive": {
+        "name": "Delivery Price Positive"
+      }
     }
   },
-    "issues": {
+  "issues": {
+    "gas_tax_missing": {
+      "title": "Gas is calculated without energy tax",
+      "description": "You have a gas meter, but the government gas tax in your price settings is 0. Unless your gas price already includes this tax, your gas costs are too low.\n\nOpen the options of the integration, choose Price Settings and fill in the tax. The statutory rate is now €{rate} per m³, on the same VAT basis as your other amounts. Costs already booked do not change.\n\nDoes your gas price or markup already include the energy tax? Then 0 is right and you can ignore this message."
+    },
     "energy_source_unavailable": {
       "title": "Energy source unavailable",
       "description": "Energy sensor {sensor} is unavailable or has invalid data."
@@ -230,6 +320,26 @@
     "price_sensor_unavailable": {
       "title": "Price sensor unavailable",
       "description": "Price sensor {sensor} is unavailable or has invalid data."
+    },
+    "netting_ended": {
+      "title": "Netting (salderingsregeling) has ended",
+      "description": "The Dutch netting scheme ended on 1 January 2027. The integration has stopped netting: consumption is charged energy tax in full and feed-in earns no tax credit. Costs booked before that date are unchanged.\n\nCheck your energy tax, tax rebate, grid fees and feed-in compensation for 2027 in the integration's options, and turn off netting there to remove this message."
+    },
+    "energy_tax_outdated": {
+      "title": "Update the energy tax to the 2027 rates",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Update the energy tax to the 2027 rates",
+            "description": "Your price settings still use an energy tax or tax rebate from before 2027. Costs booked from 1 January 2027 use that old amount until you change it.\n\nSubmit to replace only those amounts by the 2027 rates: €0.0880 per kWh, €0.6163 per m³ and a rebate of €519.58 per year, excluding VAT. Your other settings and the costs already booked do not change.\n\nAlso check your supplier and grid operator tariffs for 2027 in the options."
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_entity": {
+      "message": "Not a sensor of this integration: {entity_ids}"
     }
   }
 }

@@ -1,5 +1,6 @@
 import os
 import time
+from datetime import date
 
 import pytest
 
@@ -18,3 +19,15 @@ async def set_time_zone(hass):
     hass.config.latitude = 52.3676
     hass.config.longitude = 4.9041
     yield
+
+
+@pytest.fixture(autouse=True)
+def netting_scheme(monkeypatch):
+    """Keep the netting scheme in force, whatever today's date is.
+
+    Tests for the end of the scheme set the real date back themselves.
+    """
+    monkeypatch.setattr(
+        "custom_components.dynamic_energy_contract_calculator.netting.NETTING_END_DATE",
+        date.max,
+    )

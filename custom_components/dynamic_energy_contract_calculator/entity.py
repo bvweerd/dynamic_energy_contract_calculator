@@ -1,19 +1,28 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-
-from typing import TYPE_CHECKING
+import logging
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
     RestoreSensor,
     SensorDeviceClass,
+    SensorExtraStoredData,
     SensorStateClass,
 )
-from homeassistant.const import UnitOfEnergy
+from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
+    UnitOfEnergy,
+    UnitOfVolume,
+)
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import EnergyConverter, VolumeConverter
 
 from .const import (
     SOLAR_BONUS_BASE_MARKET_PLUS_MARKUP,
@@ -22,22 +31,92 @@ from .const import (
     SOURCE_TYPE_GAS,
     SOURCE_TYPE_PRODUCTION,
 )
-from .repair import async_report_issue, async_clear_issue
+from .netting import KWH_SPLIT_MODES
+from .repair import async_clear_issue, async_report_issue
+from .solar_bonus import markup_follows_bonus, solar_bonus_void
 
 if TYPE_CHECKING:  # pragma: no cover - runtime import would create a cycle
     from .netting import NettingTracker
     from .solar_bonus import SolarBonusTracker
-
-import logging
 
 _LOGGER = logging.getLogger(__name__)
 
 # Seconds to wait before creating an unavailable issue
 UNAVAILABLE_GRACE_SECONDS = 60
 
+PRICE_PROBLEM_UNAVAILABLE = "unavailable"
+PRICE_PROBLEM_INVALID = "invalid"
+
+
+def parse_finite(value: str) -> float:
+    """Parse a sensor state, rejecting "nan" and "inf" with a ValueError.
+
+    float() accepts both, and adding either to a total destroys it for good.
+    """
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"not a finite number: {value}")
+    return number
+
+
+def meter_unit_factor(source_type: str, unit: str | None) -> float:
+    """Return the factor from the meter's unit to kWh (or m³ for gas)."""
+    if source_type == SOURCE_TYPE_GAS:
+        if unit in VolumeConverter.VALID_UNITS:
+            return VolumeConverter.convert(1.0, unit, UnitOfVolume.CUBIC_METERS)
+    elif unit in EnergyConverter.VALID_UNITS:
+        return EnergyConverter.convert(1.0, unit, UnitOfEnergy.KILO_WATT_HOUR)
+    return 1.0
+
+
+def read_price_sum(
+    hass: HomeAssistant, sensor_ids: Sequence[str]
+) -> tuple[float | None, dict[str, str]]:
+    """Return the summed state of all price sensors and any problems found.
+
+    The configured price is the sum of every price sensor, for example a
+    market price plus a surcharge sensor. A partial sum is a wrong price, so
+    the sum is None as soon as one sensor is missing, unavailable or not
+    numeric. The second value maps each such sensor to
+    PRICE_PROBLEM_UNAVAILABLE or PRICE_PROBLEM_INVALID.
+    """
+    total = 0.0
+    problems: dict[str, str] = {}
+    for sensor_id in sensor_ids:
+        state = hass.states.get(sensor_id)
+        if state is None or state.state in ("unknown", "unavailable"):
+            problems[sensor_id] = PRICE_PROBLEM_UNAVAILABLE
+            continue
+        try:
+            total += parse_finite(state.state)
+        except (ValueError, TypeError):
+            problems[sensor_id] = PRICE_PROBLEM_INVALID
+    if problems or not sensor_ids:
+        return None, problems
+    return total, problems
+
+
+@dataclass
+class DynamicEnergyExtraStoredData(SensorExtraStoredData):
+    """Restore data that also keeps the last energy meter reading."""
+
+    last_energy: float | None
+    last_energy_unit: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        data = super().as_dict()
+        data["last_energy"] = self.last_energy
+        data["last_energy_unit"] = self.last_energy_unit
+        return data
+
 
 class BaseUtilitySensor(RestoreSensor):
     _attr_native_value: float  # narrow the base class StateType to float
+    # Whether this is a meter that starts again from zero each contract year
+    _resets_with_contract_year = True
+    # Set by the platform when a contract-year reset was missed while Home
+    # Assistant was not running: the anniversary of that reset.
+    _reset_on_restore: date | None = None
 
     def __init__(
         self,
@@ -72,6 +151,12 @@ class BaseUtilitySensor(RestoreSensor):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        await self._async_restore_value()
+        if self._reset_on_restore is not None:
+            _LOGGER.debug("Restoring %s as zero for a missed reset", self.entity_id)
+            self._attr_native_value = 0.0
+
+    async def _async_restore_value(self) -> None:
         # Use RestoreSensor data first: this preserves the numeric value even when
         # the sensor was "unavailable" at shutdown (e.g. price sensor was down).
         last_sensor_data = await self.async_get_last_sensor_data()
@@ -92,15 +177,24 @@ class BaseUtilitySensor(RestoreSensor):
             except ValueError:
                 self._attr_native_value = 0.0
 
+    def _write_state_if_enabled(self) -> None:
+        """Write the state, unless the entity is disabled in the registry.
+
+        Home Assistant clears hass on a disabled entity; writing its state
+        raises and would stop the reset or midnight run for all others.
+        """
+        if self.hass:
+            self.async_write_ha_state()
+
     async def async_reset(self) -> None:
         """Reset the sensor value to zero."""
         self._attr_native_value = 0.0
-        self.async_write_ha_state()
+        self._write_state_if_enabled()
 
     async def async_set_value(self, value: float) -> None:
         """Set the sensor to a specific value."""
         self._attr_native_value = round(value, 8)
-        self.async_write_ha_state()
+        self._write_state_if_enabled()
 
 
 class DynamicEnergySensor(BaseUtilitySensor):
@@ -157,8 +251,12 @@ class DynamicEnergySensor(BaseUtilitySensor):
         self.price_settings = price_settings
         self._netting_tracker = netting_tracker
         self._solar_bonus_tracker = solar_bonus_tracker
+        # Last meter reading, in the meter's own unit
         self._last_energy: float | None = None
-        self._last_updated = dt_util.now()
+        self._last_energy_unit: str | None = None
+        # Reading before the meter last dropped, until the next reading shows
+        # whether the drop was a reset or a glitch
+        self._reading_before_drop: float | None = None
         self._energy_unavailable_since: datetime | None = None
         self._price_unavailable_since: datetime | None = None
 
@@ -171,12 +269,63 @@ class DynamicEnergySensor(BaseUtilitySensor):
         )
 
     @property
+    def _uses_netting_kwh_split(self) -> bool:
+        return (
+            self._netting_tracker is not None
+            and self.source_type == SOURCE_TYPE_CONSUMPTION
+            and self.mode in KWH_SPLIT_MODES
+        )
+
+    @property
+    def extra_restore_state_data(self) -> DynamicEnergyExtraStoredData:
+        """Keep the meter baseline so a restart does not drop the next delta."""
+        return DynamicEnergyExtraStoredData(
+            self.native_value,
+            self.native_unit_of_measurement,
+            self._last_energy,
+            self._last_energy_unit,
+        )
+
+    @property
     def _uses_netting_profit(self) -> bool:
         return (
             self._netting_tracker is not None
             and self.source_type == SOURCE_TYPE_CONSUMPTION
             and self.mode == "profit_total"
         )
+
+    def _measure_delta(self, reading: float, unit: str | None) -> float:
+        """Return the kWh or m³ since the last booked reading.
+
+        The baseline only moves here for a first reading, a reset or a unit
+        change; async_update advances it once the delta has been booked.
+        """
+        unit = unit or self._last_energy_unit
+        factor = meter_unit_factor(self.source_type, unit)
+        if self._last_energy is not None and unit != self._last_energy_unit:
+            if self._last_energy_unit is not None:
+                self._last_energy *= (
+                    meter_unit_factor(self.source_type, self._last_energy_unit) / factor
+                )
+            self._reading_before_drop = None
+        self._last_energy_unit = unit
+
+        if self._last_energy is None:
+            self._last_energy = reading
+            return 0.0
+        if reading < self._last_energy:
+            # Meter reset: measure from the new value. Remember the old one,
+            # because some meters briefly report 0 and then recover.
+            if self._reading_before_drop is None:
+                self._reading_before_drop = self._last_energy
+            self._last_energy = reading
+            return 0.0
+        if reading > self._last_energy and self._reading_before_drop is not None:
+            if reading >= self._reading_before_drop:
+                # Back at the old level in one step: a glitch, not a reset
+                self._last_energy = self._reading_before_drop
+            self._reading_before_drop = None
+        return (reading - self._last_energy) * factor
 
     async def async_update(self) -> None:
         _LOGGER.debug(
@@ -225,7 +374,7 @@ class DynamicEnergySensor(BaseUtilitySensor):
             self._energy_unavailable_since = None
 
         try:
-            current_energy = float(energy_state.state)
+            current_energy = parse_finite(energy_state.state)
         except ValueError:
             self._attr_available = False
             if self._energy_unavailable_since is None:
@@ -244,16 +393,9 @@ class DynamicEnergySensor(BaseUtilitySensor):
                 )
             return
 
-        delta = 0.0
-        if self._last_energy is not None:
-            delta = current_energy - self._last_energy
-            if delta < 0:
-                # Meter reset: re-baseline so future deltas are measured from
-                # the new meter value.
-                delta = 0.0
-                self._last_energy = current_energy
-        else:
-            self._last_energy = current_energy
+        delta = self._measure_delta(
+            current_energy, energy_state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        )
 
         _LOGGER.debug(
             "Current energy=%s, Last energy=%s, Delta=%s",
@@ -273,42 +415,36 @@ class DynamicEnergySensor(BaseUtilitySensor):
             self._attr_native_value += delta
             self._last_energy = current_energy
         elif self.price_sensors:
-            total_price = 0.0
-            valid = False
-            for sensor_id in self.price_sensors:
-                price_state = self.hass.states.get(sensor_id)
-                if price_state is None or price_state.state in (
-                    "unknown",
-                    "unavailable",
-                ):
-                    _LOGGER.warning("Price sensor %s is unavailable", sensor_id)
-                    continue
-                try:
-                    total_price += float(price_state.state)
-                    valid = True
-                except ValueError:
-                    _LOGGER.warning("Price sensor %s has invalid state", sensor_id)
-                    continue
-            if not valid:
+            total_price_or_none, problems = read_price_sum(
+                self.hass, self.price_sensors
+            )
+            if total_price_or_none is None:
+                for sensor_id, problem in problems.items():
+                    _LOGGER.warning("Price sensor %s is %s", sensor_id, problem)
                 self._attr_available = False
                 if self._price_unavailable_since is None:
                     self._price_unavailable_since = dt_util.now()
-                if (
-                    dt_util.now() - self._price_unavailable_since
-                    >= timedelta(seconds=UNAVAILABLE_GRACE_SECONDS)
-                    and self.price_sensor
+                if dt_util.now() - self._price_unavailable_since >= timedelta(
+                    seconds=UNAVAILABLE_GRACE_SECONDS
                 ):
-                    async_report_issue(
-                        self.hass,
-                        f"price_unavailable_{self.price_sensor}",
-                        "price_sensor_unavailable",
-                        {"sensor": self.price_sensor},
-                    )
+                    for sensor_id, problem in problems.items():
+                        async_report_issue(
+                            self.hass,
+                            f"price_{problem}_{sensor_id}",
+                            "price_sensor_unavailable",
+                            {"sensor": sensor_id},
+                        )
                 return
+            total_price = total_price_or_none
             self._attr_available = True
-            if self._price_unavailable_since is not None and self.price_sensor:
-                async_clear_issue(self.hass, f"price_unavailable_{self.price_sensor}")
-                async_clear_issue(self.hass, f"price_invalid_{self.price_sensor}")
+            if self._price_unavailable_since is not None:
+                for sensor_id in self.price_sensors:
+                    async_clear_issue(
+                        self.hass, f"price_{PRICE_PROBLEM_UNAVAILABLE}_{sensor_id}"
+                    )
+                    async_clear_issue(
+                        self.hass, f"price_{PRICE_PROBLEM_INVALID}_{sensor_id}"
+                    )
                 self._price_unavailable_since = None
 
             # The delta is consumed below; only advance the baseline now so
@@ -323,6 +459,9 @@ class DynamicEnergySensor(BaseUtilitySensor):
             # the energy itself is cost or profit, while these credits are
             # always earned and always belong to the profit sensor.
             bonus_and_credit = 0.0
+            # kWh already classified by the netting cost sensor (see
+            # NettingTracker.async_add_pending_kwh).
+            netted_kwh: float | None = None
 
             if self.source_type == SOURCE_TYPE_GAS:
                 unit_price = (total_price + markup_consumption + tax) * vat_factor
@@ -345,6 +484,16 @@ class DynamicEnergySensor(BaseUtilitySensor):
                         self, delta, tax_unit_price
                     )
                     adjusted_value = base_value + taxable_value
+                    # Only this sensor knows the netted value, so it decides
+                    # for the kWh-split sensors whether this delta was a cost
+                    # or a payout.
+                    await netting_tracker.async_add_pending_kwh(
+                        self.energy_sensor,
+                        "kwh_during_cost_total"
+                        if adjusted_value >= 0
+                        else "kwh_during_profit_total",
+                        delta,
+                    )
                     if adjusted_value < 0:
                         # A negative netted value is a payout; the cost sensor
                         # cannot book it, so hand it to the profit sensor of
@@ -362,14 +511,39 @@ class DynamicEnergySensor(BaseUtilitySensor):
                     adjusted_value = -await netting_tracker.async_claim_pending_profit(
                         self.energy_sensor
                     )
+                elif self._uses_netting_kwh_split:
+                    netting_tracker = self._netting_tracker
+                    assert netting_tracker is not None
+                    netted_kwh = await netting_tracker.async_claim_pending_kwh(
+                        self.energy_sensor, self.mode
+                    )
+                    adjusted_value = value
                 else:
                     adjusted_value = value
             elif self.source_type == SOURCE_TYPE_PRODUCTION:
-                if self.price_settings.get("production_price_include_vat", True):
-                    unit_price = (total_price + markup_production) * vat_factor
+                production_vat = (
+                    vat_factor
+                    if self.price_settings.get("production_price_include_vat", True)
+                    else 1.0
+                )
+                markup_kwh: float | None = None
+                if self._solar_bonus_tracker is not None and markup_follows_bonus(
+                    self.price_settings
+                ):
+                    markup_kwh = self._solar_bonus_tracker.markup_kwh(
+                        self.energy_sensor,
+                        energy_state.last_updated,
+                        delta,
+                        self.price_settings,
+                    )
+                if markup_kwh is None:
+                    unit_price = (total_price + markup_production) * production_vat
+                    value = delta * unit_price
                 else:
-                    unit_price = total_price + markup_production
-                value = delta * unit_price
+                    unit_price = total_price * production_vat
+                    value = (
+                        delta * total_price + markup_kwh * markup_production
+                    ) * production_vat
                 adjusted_value = value
 
                 # Calculate solar bonus if enabled
@@ -410,7 +584,19 @@ class DynamicEnergySensor(BaseUtilitySensor):
                             "solar_bonus_start_hour", 6.0
                         ),
                         end_hour=self.price_settings.get("solar_bonus_end_hour", 22.0),
+                        annual_limit_euro=self.price_settings.get(
+                            "solar_bonus_annual_euro_limit", 0.0
+                        ),
+                        limits_markup=markup_kwh is not None,
+                        void=solar_bonus_void(self.price_settings),
                     )
+                    if markup_kwh is not None:
+                        self._solar_bonus_tracker.remember_markup_kwh(
+                            self.energy_sensor,
+                            energy_state.last_updated,
+                            delta,
+                            markup_kwh,
+                        )
 
                     if solar_bonus_amount > 0:
                         bonus_and_credit += solar_bonus_amount
@@ -461,42 +647,47 @@ class DynamicEnergySensor(BaseUtilitySensor):
                 adjusted_value,
             )
 
-            if self.mode == "cost_total":
-                if self.source_type in (SOURCE_TYPE_CONSUMPTION, SOURCE_TYPE_GAS):
-                    if adjusted_value >= 0:
-                        self._attr_native_value += adjusted_value
-                elif self.source_type == SOURCE_TYPE_PRODUCTION:
-                    if adjusted_value < 0:
-                        self._attr_native_value += abs(adjusted_value)
+            # Consumed energy is a cost at a non-negative value; produced
+            # energy is a cost only at a negative value (paying to feed in).
+            if self.source_type == SOURCE_TYPE_PRODUCTION:
+                energy_is_cost = adjusted_value < 0
+            else:
+                energy_is_cost = adjusted_value >= 0
+
+            if netted_kwh is not None:
+                self._attr_native_value += netted_kwh
+            elif self.mode == "cost_total":
+                if energy_is_cost:
+                    self._attr_native_value += abs(adjusted_value)
             elif self.mode == "profit_total":
-                if self.source_type in (SOURCE_TYPE_CONSUMPTION, SOURCE_TYPE_GAS):
-                    if adjusted_value < 0:
-                        self._attr_native_value += abs(adjusted_value)
-                elif self.source_type == SOURCE_TYPE_PRODUCTION:
-                    if adjusted_value >= 0:
-                        self._attr_native_value += adjusted_value
+                if not energy_is_cost:
+                    self._attr_native_value += abs(adjusted_value)
+                if self.source_type == SOURCE_TYPE_PRODUCTION:
                     # Bonus and netting credit are earned regardless of the
                     # sign of the energy value itself. A negative energy value
                     # is already booked on the cost sensor; folding the credit
                     # into it here would double count that negative value.
                     self._attr_native_value += bonus_and_credit
             elif self.mode == "kwh_during_cost_total":
-                if self.source_type in (SOURCE_TYPE_CONSUMPTION, SOURCE_TYPE_GAS):
-                    if adjusted_value >= 0:
-                        self._attr_native_value += delta
-                elif self.source_type == SOURCE_TYPE_PRODUCTION:
-                    if adjusted_value < 0:
-                        self._attr_native_value += delta
-            elif self.mode == "kwh_during_profit_total":
-                if self.source_type in (SOURCE_TYPE_CONSUMPTION, SOURCE_TYPE_GAS):
-                    if adjusted_value < 0:
-                        self._attr_native_value += delta
-                elif self.source_type == SOURCE_TYPE_PRODUCTION:
-                    if adjusted_value >= 0:
-                        self._attr_native_value += delta
+                if energy_is_cost:
+                    self._attr_native_value += delta
+            elif self.mode == "kwh_during_profit_total" and not energy_is_cost:
+                self._attr_native_value += delta
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+
+        last_extra_data = await self.async_get_last_extra_data()
+        if last_extra_data is not None:
+            stored = last_extra_data.as_dict()
+            last_energy = stored.get("last_energy")
+            self._last_energy_unit = stored.get("last_energy_unit")
+            try:
+                self._last_energy = (
+                    float(last_energy) if last_energy is not None else None
+                )
+            except (TypeError, ValueError):
+                self._last_energy = None
 
         if self._uses_netting:
             netting_tracker = self._netting_tracker
@@ -543,4 +734,4 @@ class DynamicEnergySensor(BaseUtilitySensor):
         await super().async_set_value(value)
 
 
-__all__ = ["BaseUtilitySensor", "DynamicEnergySensor"]
+__all__ = ["BaseUtilitySensor", "DynamicEnergySensor", "read_price_sum"]

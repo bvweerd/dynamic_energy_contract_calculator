@@ -25,12 +25,12 @@
         "title": "Dynamische Energiecontract Calculator",
         "description": "Configureer prijsinstellingen en laad leverancier presets. Energiebronnen worden als sub-items toegevoegd na de setup.",
         "data": {
-          "action": "Kies optie: Preset Laden, Prijsinstellingen, of Voltooien"
+          "action": "Kies optie: Preset Laden, Prijsinstellingen, Thuisbatterij, of Voltooien"
         }
       },
       "load_preset": {
         "title": "Leverancier Preset Laden",
-        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. 'NextEnergy 2026' bevat uitsluitend de Zonnebonus-voorwaarden, omdat NextEnergy zijn leveringstarieven niet publiceert. Kies 'None' om de huidige instellingen te behouden.",
+        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. De voorinstellingen van NextEnergy bevatten geen leveringstarieven, omdat NextEnergy die niet publiceert. Kies 'None' om de huidige instellingen te behouden. 'Energy Tax 2027' zet alleen de energiebelasting en de belastingvermindering. De voorinstellingen 'Grid ... 2027' zetten alleen de netbeheerkosten, voor stroom tot en met 3x25A of voor gas tot en met een G6-meter en 500 tot 4.000 m³ per jaar. Laad een voorinstelling voor 2027 niet vóór 1 januari 2027.",
         "data": {
           "supplier_preset": "Leverancier preset"
         }
@@ -43,8 +43,8 @@
           "per_unit_supplier_electricity_markup": "Opslag elektriciteit per kWh",
           "per_unit_supplier_electricity_production_markup": "Terugleververgoeding per kWh",
           "production_price_include_vat": "BTW toepassen op terugleverprijs",
-          "netting_enabled": "Salderingsregeling inschakelen",
-          "average_prices_to_hourly": "Kwartierprijzen middelen naar uurprijzen",
+          "netting_enabled": "Salderingsregeling inschakelen (tot en met 31 december 2026)",
+          "average_prices_to_hourly": "Gemiddelde van kwartierprijzen per uur (alleen de sensoren voor de actuele prijs)",
           "per_unit_government_electricity_tax": "Belasting elektriciteit per kWh",
           "vat_percentage": "BTW-percentage",
           "per_day_grid_operator_electricity_connection_fee": "Aansluitkosten elektriciteit per dag",
@@ -62,10 +62,33 @@
           "solar_bonus_start_hour": "Zonnebonus beginuur (alleen bij vast venster, NextEnergy 6)",
           "solar_bonus_end_hour": "Zonnebonus einduur (alleen bij vast venster, NextEnergy 22)",
           "solar_bonus_limit_period": "Zonnebonus limietperiode",
+          "solar_bonus_annual_euro_limit": "Maximale zonnebonus per jaar in €, geteld vanaf 2027 (0 = geen, NextEnergy 75)",
+          "solar_bonus_limits_production_markup": "Terugleververgoeding alleen binnen het tijdvenster en de kWh-limiet van de zonnebonus (Zonneplan vanaf 2027)",
+          "solar_bonus_solar_only": "Geen zonnebonus met een batterij, V2G-auto of windturbine (NextEnergy vanaf 2027)",
+          "other_feed_in_device": "Ik heb een batterij, een auto die teruglevert (V2G) of een windturbine",
           "contract_start_date": "Contract startdatum",
           "reset_on_contract_anniversary": "Alle meters resetten op contract verjaardag"
         }
+      },
+      "home_battery": {
+        "title": "Thuisbatterij: correctie energiebelasting",
+        "description": "Vanaf 1 januari 2027 mag een leverancier netstroom die je alleen opslaat in een thuisbatterij en weer teruglevert buiten de energiebelasting laten. Deze optie schat dat bedrag. De optie staat standaard uit en de uitkomst is alleen een schatting.\n\nMeedoen is vrijwillig voor leveranciers en je leverancier bepaalt wat je krijgt. Vraag je leverancier of hij meedoet en of je batterij in aanmerking komt: aansturing door een derde partij kan dat uitsluiten.\n\nDe elektriciteitsbronnen van deze integratie moeten de meters van je netaansluiting zijn. Kies je meerdere batterijen, voeg dan geen sensor toe die het totaal van de andere is.",
+        "data": {
+          "enabled": "Schat de correctie energiebelasting voor opslag",
+          "start_date": "Startdatum (1 januari 2027 of later)",
+          "charge_sensors": "Energie de batterij in (cumulatief)",
+          "discharge_sensors": "Energie de batterij uit (cumulatief)",
+          "efficiency": "Energie die er weer uitkomt, in % (aanname)",
+          "capacity": "Bruikbare capaciteit van alle batterijen in kWh (0 = onbekend)",
+          "include_vat": "Btw meerekenen in de correctie (aanname)",
+          "include_in_total": "Trek de schatting af van de netto energiekosten"
+        }
       }
+    },
+    "error": {
+      "start_too_early": "De correctie bestaat niet vóór 1 januari 2027.",
+      "battery_sensor_missing": "Kies minstens één sensor.",
+      "sensor_used_twice": "Deze sensor is al in gebruik als netmeter of als de andere batterijsensor."
     }
   },
   "options": {
@@ -74,12 +97,12 @@
         "title": "Dynamische Energiecontract Calculator",
         "description": "Wijzig prijsinstellingen en leverancier presets. Energiebronnen worden beheerd als sub-items.",
         "data": {
-          "action": "Kies optie: Preset Laden, Prijsinstellingen, of Voltooien"
+          "action": "Kies optie: Preset Laden, Prijsinstellingen, Thuisbatterij, of Voltooien"
         }
       },
       "load_preset": {
         "title": "Leverancier Preset Laden",
-        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. 'NextEnergy 2026' bevat uitsluitend de Zonnebonus-voorwaarden, omdat NextEnergy zijn leveringstarieven niet publiceert. Kies 'None' om de huidige instellingen te behouden.",
+        "description": "Selecteer een vooraf gedefinieerde leveranciersconfiguratie. Een preset overschrijft alleen de instellingen die hij zelf bevat; wat hij weglaat behoudt jouw eigen waarde. De voorinstellingen van NextEnergy bevatten geen leveringstarieven, omdat NextEnergy die niet publiceert. Kies 'None' om de huidige instellingen te behouden. 'Energy Tax 2027' zet alleen de energiebelasting en de belastingvermindering. De voorinstellingen 'Grid ... 2027' zetten alleen de netbeheerkosten, voor stroom tot en met 3x25A of voor gas tot en met een G6-meter en 500 tot 4.000 m³ per jaar. Laad een voorinstelling voor 2027 niet vóór 1 januari 2027.",
         "data": {
           "supplier_preset": "Leverancier preset"
         }
@@ -92,8 +115,8 @@
           "per_unit_supplier_electricity_markup": "Opslag elektriciteit per kWh",
           "per_unit_supplier_electricity_production_markup": "Terugleververgoeding per kWh",
           "production_price_include_vat": "BTW toepassen op terugleverprijs",
-          "netting_enabled": "Salderingsregeling inschakelen",
-          "average_prices_to_hourly": "Kwartierprijzen middelen naar uurprijzen",
+          "netting_enabled": "Salderingsregeling inschakelen (tot en met 31 december 2026)",
+          "average_prices_to_hourly": "Gemiddelde van kwartierprijzen per uur (alleen de sensoren voor de actuele prijs)",
           "per_unit_government_electricity_tax": "Belasting elektriciteit per kWh",
           "vat_percentage": "BTW-percentage",
           "per_day_grid_operator_electricity_connection_fee": "Aansluitkosten elektriciteit per dag",
@@ -111,14 +134,40 @@
           "solar_bonus_start_hour": "Zonnebonus beginuur (alleen bij vast venster, NextEnergy 6)",
           "solar_bonus_end_hour": "Zonnebonus einduur (alleen bij vast venster, NextEnergy 22)",
           "solar_bonus_limit_period": "Zonnebonus limietperiode",
+          "solar_bonus_annual_euro_limit": "Maximale zonnebonus per jaar in €, geteld vanaf 2027 (0 = geen, NextEnergy 75)",
+          "solar_bonus_limits_production_markup": "Terugleververgoeding alleen binnen het tijdvenster en de kWh-limiet van de zonnebonus (Zonneplan vanaf 2027)",
+          "solar_bonus_solar_only": "Geen zonnebonus met een batterij, V2G-auto of windturbine (NextEnergy vanaf 2027)",
+          "other_feed_in_device": "Ik heb een batterij, een auto die teruglevert (V2G) of een windturbine",
           "contract_start_date": "Contract startdatum",
           "reset_on_contract_anniversary": "Alle meters resetten op contract verjaardag"
         }
+      },
+      "home_battery": {
+        "title": "Thuisbatterij: correctie energiebelasting",
+        "description": "Vanaf 1 januari 2027 mag een leverancier netstroom die je alleen opslaat in een thuisbatterij en weer teruglevert buiten de energiebelasting laten. Deze optie schat dat bedrag. De optie staat standaard uit en de uitkomst is alleen een schatting.\n\nMeedoen is vrijwillig voor leveranciers en je leverancier bepaalt wat je krijgt. Vraag je leverancier of hij meedoet en of je batterij in aanmerking komt: aansturing door een derde partij kan dat uitsluiten.\n\nDe elektriciteitsbronnen van deze integratie moeten de meters van je netaansluiting zijn. Kies je meerdere batterijen, voeg dan geen sensor toe die het totaal van de andere is.",
+        "data": {
+          "enabled": "Schat de correctie energiebelasting voor opslag",
+          "start_date": "Startdatum (1 januari 2027 of later)",
+          "charge_sensors": "Energie de batterij in (cumulatief)",
+          "discharge_sensors": "Energie de batterij uit (cumulatief)",
+          "efficiency": "Energie die er weer uitkomt, in % (aanname)",
+          "capacity": "Bruikbare capaciteit van alle batterijen in kWh (0 = onbekend)",
+          "include_vat": "Btw meerekenen in de correctie (aanname)",
+          "include_in_total": "Trek de schatting af van de netto energiekosten"
+        }
       }
+    },
+    "error": {
+      "start_too_early": "De correctie bestaat niet vóór 1 januari 2027.",
+      "battery_sensor_missing": "Kies minstens één sensor.",
+      "sensor_used_twice": "Deze sensor is al in gebruik als netmeter of als de andere batterijsensor."
     }
   },
   "config_subentries": {
     "source": {
+      "error": {
+        "source_sensor_missing": "Kies minstens één sensor."
+      },
       "entry_type": "Energiebron",
       "initiate_flow": {
         "user": "Energiebron toevoegen"
@@ -242,6 +291,9 @@
       },
       "solar_bonus_total": {
         "name": "Zonnebonus (totaal)"
+      },
+      "storage_tax_correction": {
+        "name": "Correctie energiebelasting opslag (schatting)"
       }
     },
     "binary_sensor": {
@@ -257,6 +309,10 @@
     }
   },
   "issues": {
+    "gas_tax_missing": {
+      "title": "Gas wordt zonder energiebelasting berekend",
+      "description": "Je hebt een gasmeter, maar de gasbelasting in je prijsinstellingen is 0. Als deze belasting niet al in je gasprijs zit, zijn je gaskosten te laag.\n\nOpen de opties van de integratie, kies Price Settings en vul de belasting in. Het wettelijke tarief is nu € {rate} per m³, op dezelfde btw-basis als je andere bedragen. Kosten die al geboekt zijn, veranderen niet.\n\nZit de energiebelasting al in je gasprijs of opslag? Dan klopt 0 en kun je deze melding negeren."
+    },
     "energy_source_unavailable": {
       "title": "Energiebron niet beschikbaar",
       "description": "Energiebron {sensor} is niet beschikbaar of ongeldig."
@@ -264,6 +320,26 @@
     "price_sensor_unavailable": {
       "title": "Prijssensor niet beschikbaar",
       "description": "Prijssensor {sensor} is niet beschikbaar of ongeldig."
+    },
+    "netting_ended": {
+      "title": "De salderingsregeling is beëindigd",
+      "description": "De salderingsregeling is op 1 januari 2027 gestopt. De integratie saldeert niet meer: over verbruik wordt de volledige energiebelasting gerekend en teruglevering levert geen belastingvoordeel meer op. Kosten van vóór die datum zijn niet gewijzigd.\n\nControleer in de opties van de integratie de energiebelasting, belastingvermindering, netbeheerkosten en terugleververgoeding voor 2027 en zet salderen daar uit om deze melding te verwijderen."
+    },
+    "energy_tax_outdated": {
+      "title": "Zet de energiebelasting op de tarieven van 2027",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Zet de energiebelasting op de tarieven van 2027",
+            "description": "Je prijsinstellingen gebruiken nog een energiebelasting of belastingvermindering van vóór 2027. Kosten vanaf 1 januari 2027 worden met dat oude bedrag geboekt totdat je het aanpast.\n\nBevestig om alleen die bedragen te vervangen door de tarieven van 2027: € 0,0880 per kWh, € 0,6163 per m³ en een vermindering van € 519,58 per jaar, exclusief btw. Je andere instellingen en de al geboekte kosten veranderen niet.\n\nControleer ook de tarieven van je leverancier en netbeheerder voor 2027 in de opties."
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_entity": {
+      "message": "Geen sensor van deze integratie: {entity_ids}"
     }
   }
 }

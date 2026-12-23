@@ -27,7 +27,7 @@ rules:
     status: done
     comment: |
       Per-entry runtime data is stored in entry.runtime_data (RuntimeData dataclass)
-      containing entities dict, netting_tracker and solar_bonus_tracker.
+      containing entities dict, netting_tracker, solar_bonus_tracker and storage_tax_tracker.
   test-before-configure: done
   test-before-setup:
     status: exempt
@@ -36,10 +36,7 @@ rules:
   unique-config-entry: done
 
   # Silver
-  action-exceptions:
-    status: exempt
-    comment: |
-      No custom actions that raise exceptions in user-visible ways.
+  action-exceptions: done
   config-entry-unloading: done
   docs-configuration-parameters: done
   docs-installation-parameters: done
@@ -49,7 +46,7 @@ rules:
   parallel-updates:
     status: done
     comment: |
-      PARALLEL_UPDATES = 0 is set in sensor.py to allow unlimited async updates.
+      PARALLEL_UPDATES = 0 is set in both platforms to allow unlimited async updates.
   reauthentication-flow:
     status: exempt
     comment: |

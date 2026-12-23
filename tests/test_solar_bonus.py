@@ -1,8 +1,9 @@
 """Tests for solar bonus tracker functionality."""
 
-import pytest
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from unittest.mock import patch
+
+import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.dynamic_energy_contract_calculator.const import (
@@ -10,6 +11,9 @@ from custom_components.dynamic_energy_contract_calculator.const import (
     SOLAR_BONUS_BASE_MARKET_PLUS_MARKUP,
     SOLAR_BONUS_LIMIT_CONTRACT_YEAR,
     SOLAR_BONUS_WINDOW_FIXED_HOURS,
+)
+from custom_components.dynamic_energy_contract_calculator.contract import (
+    parse_contract_date,
 )
 from custom_components.dynamic_energy_contract_calculator.solar_bonus import (
     SolarBonusTracker,
@@ -130,7 +134,7 @@ async def test_solar_bonus_annual_limit(hass: HomeAssistant):
 
     with patch.object(tracker, "is_daylight", return_value=True):
         # Add production up to limit
-        bonus1, eligible1 = await tracker.async_calculate_bonus(
+        _bonus1, eligible1 = await tracker.async_calculate_bonus(
             delta_kwh=7500.0,
             base_price=0.10,
             production_markup=0.02,
@@ -230,6 +234,8 @@ async def test_solar_bonus_persistence(hass: HomeAssistant):
 
     original_production = tracker1.year_production_kwh
     original_bonus = tracker1.total_bonus_euro
+    # Writes are batched; unloading the entry flushes them
+    await tracker1.async_flush()
 
     # Create new tracker with same entry_id - should restore state
     tracker2 = await SolarBonusTracker.async_create(hass, entry_id)
@@ -259,21 +265,7 @@ async def test_solar_bonus_is_daylight_edge_cases(hass: HomeAssistant):
     # Test exactly 6 AM - should be daylight
     hass.states.async_set("sun.sun", "unknown")  # Set unknown state to trigger fallback
 
-    with patch(
-        "custom_components.dynamic_energy_contract_calculator.solar_bonus.datetime"
-    ) as mock_dt:
-
-        class MockDateTime6AM(datetime):
-            @classmethod
-            def now(cls):
-                return datetime(2025, 7, 25, 6, 0, 0)
-
-        mock_dt.now.return_value = datetime(2025, 7, 25, 6, 0, 0)
-        mock_dt.side_effect = lambda *args, **kw: datetime(*args, **kw)
-        # Note: Can't easily test fallback due to sun.sun check, but we can test edge hours
-        # when sun.sun is set. The fallback code exists for safety but is hard to unit test.
-
-    # Instead, test with sun.sun working properly at edge hours
+    # Test with sun.sun working properly at edge hours. Instead, test with sun.sun working properly at edge hours
     # Just before sunrise (5 AM) - below horizon
     hass.states.async_set("sun.sun", "below_horizon")
     result = tracker.is_daylight()
@@ -285,19 +277,21 @@ async def test_solar_bonus_is_daylight_edge_cases(hass: HomeAssistant):
     assert result is True
 
 
-async def test_solar_bonus_is_daylight_fallback_on_exception(hass: HomeAssistant):
+async def test_solar_bonus_is_daylight_fallback_without_sun(hass: HomeAssistant):
     tracker = await SolarBonusTracker.async_create(hass, "test_entry_fallback")
 
-    class BrokenStates:
+    class NoSunStates:
         def get(self, entity_id):
-            raise RuntimeError("boom")
+            return None
 
-    with patch.object(tracker, "_hass", type("Hass", (), {"states": BrokenStates()})()):
-        with patch(
+    with (
+        patch.object(tracker, "_hass", type("Hass", (), {"states": NoSunStates()})()),
+        patch(
             "custom_components.dynamic_energy_contract_calculator.solar_bonus.dt_util.now",
-            return_value=datetime(2025, 7, 25, 12, 0, 0, tzinfo=timezone.utc),
-        ):
-            assert tracker.is_daylight() is True
+            return_value=datetime(2025, 7, 25, 12, 0, 0, tzinfo=UTC),
+        ),
+    ):
+        assert tracker.is_daylight() is True
 
 
 async def test_solar_bonus_leap_year_before_anniversary_non_leap_fallback(
@@ -305,7 +299,7 @@ async def test_solar_bonus_leap_year_before_anniversary_non_leap_fallback(
 ):
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2025, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2025, 1, 1, 12, 0, 0, tzinfo=UTC),
     ):
         tracker = await SolarBonusTracker.async_create(
             hass, "test_entry_24b", contract_start_date="2020-02-29"
@@ -320,7 +314,7 @@ async def test_solar_bonus_leap_year_before_anniversary_previous_year_fallback(
 ):
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2027, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2027, 1, 1, 12, 0, 0, tzinfo=UTC),
     ):
         tracker = await SolarBonusTracker.async_create(
             hass, "test_entry_prev_fallback", contract_start_date="2024-02-29"
@@ -332,20 +326,15 @@ async def test_solar_bonus_leap_year_before_anniversary_previous_year_fallback(
 
 async def test_solar_bonus_parse_date_valid(hass: HomeAssistant):
     """Test date parsing with valid input."""
-    tracker = await SolarBonusTracker.async_create(hass, "test_entry_13")
-
-    parsed = tracker._parse_date("2024-01-15")
-    assert parsed == date(2024, 1, 15)
+    assert parse_contract_date("2024-01-15") == date(2024, 1, 15)
 
 
 async def test_solar_bonus_parse_date_invalid(hass: HomeAssistant):
     """Test date parsing with invalid input."""
-    tracker = await SolarBonusTracker.async_create(hass, "test_entry_14")
-
-    assert tracker._parse_date(None) is None
-    assert tracker._parse_date("") is None
-    assert tracker._parse_date("invalid-date") is None
-    assert tracker._parse_date("2024-13-45") is None
+    assert parse_contract_date(None) is None
+    assert parse_contract_date("") is None
+    assert parse_contract_date("invalid-date") is None
+    assert parse_contract_date("2024-13-45") is None
 
 
 async def test_solar_bonus_contract_year_calculation(hass: HomeAssistant):
@@ -353,7 +342,7 @@ async def test_solar_bonus_contract_year_calculation(hass: HomeAssistant):
 
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2025, 7, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2025, 7, 1, 12, 0, 0, tzinfo=UTC),
     ):
         # Contract started on January 15, 2024
         tracker = await SolarBonusTracker.async_create(
@@ -371,7 +360,7 @@ async def test_solar_bonus_contract_year_before_anniversary(hass: HomeAssistant)
 
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2025, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2025, 1, 1, 12, 0, 0, tzinfo=UTC),
     ):
         # Contract started on January 15, 2024
         tracker = await SolarBonusTracker.async_create(
@@ -389,7 +378,7 @@ async def test_solar_bonus_leap_year_contract(hass: HomeAssistant):
 
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2025, 3, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2025, 3, 1, 12, 0, 0, tzinfo=UTC),
     ):
         # Contract started on February 29, 2024 (leap year)
         tracker = await SolarBonusTracker.async_create(
@@ -406,7 +395,7 @@ async def test_solar_bonus_next_anniversary_date(hass: HomeAssistant):
 
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2025, 7, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2025, 7, 1, 12, 0, 0, tzinfo=UTC),
     ):
         # Contract started on January 15, 2024
         tracker = await SolarBonusTracker.async_create(
@@ -424,7 +413,7 @@ async def test_solar_bonus_next_anniversary_before_current_year(hass: HomeAssist
 
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2025, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2025, 1, 1, 12, 0, 0, tzinfo=UTC),
     ):
         # Contract started on January 15, 2024
         tracker = await SolarBonusTracker.async_create(
@@ -442,7 +431,7 @@ async def test_solar_bonus_next_anniversary_leap_year(hass: HomeAssistant):
 
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2025, 3, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2025, 3, 1, 12, 0, 0, tzinfo=UTC),
     ):
         # Contract started on February 29, 2024 (leap year)
         tracker = await SolarBonusTracker.async_create(
@@ -470,7 +459,7 @@ async def test_solar_bonus_auto_reset_on_new_contract_year(hass: HomeAssistant):
     # Create tracker with contract date of Jan 1, 2024
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2024, 12, 15, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2024, 12, 15, 12, 0, 0, tzinfo=UTC),
     ):
         tracker = await SolarBonusTracker.async_create(
             hass, entry_id, contract_start_date="2024-01-01"
@@ -489,19 +478,21 @@ async def test_solar_bonus_auto_reset_on_new_contract_year(hass: HomeAssistant):
     assert tracker.year_production_kwh == 100.0
 
     # Now simulate it being Jan 2, 2025 (new contract year)
-    with patch(
-        "homeassistant.util.dt.now",
-        return_value=datetime(2025, 1, 2, 12, 0, 0, tzinfo=timezone.utc),
+    with (
+        patch(
+            "homeassistant.util.dt.now",
+            return_value=datetime(2025, 1, 2, 12, 0, 0, tzinfo=UTC),
+        ),
+        patch.object(tracker, "is_daylight", return_value=True),
     ):
         # Calculate bonus again - should auto-reset for new year
-        with patch.object(tracker, "is_daylight", return_value=True):
-            bonus, eligible = await tracker.async_calculate_bonus(
-                delta_kwh=50.0,
-                base_price=0.10,
-                production_markup=0.02,
-                bonus_percentage=10.0,
-                annual_limit_kwh=7500.0,
-            )
+        await tracker.async_calculate_bonus(
+            delta_kwh=50.0,
+            base_price=0.10,
+            production_markup=0.02,
+            bonus_percentage=10.0,
+            annual_limit_kwh=7500.0,
+        )
 
     # Production should be 50.0 (reset happened)
     assert tracker.year_production_kwh == 50.0
@@ -523,7 +514,7 @@ async def test_solar_bonus_leap_year_before_anniversary(hass: HomeAssistant):
 
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2025, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2025, 1, 1, 12, 0, 0, tzinfo=UTC),
     ):
         # Contract started on February 29, 2024 (leap year)
         tracker = await SolarBonusTracker.async_create(
@@ -540,7 +531,7 @@ async def test_solar_bonus_reset_year_with_contract_date(hass: HomeAssistant):
 
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2025, 7, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2025, 7, 1, 12, 0, 0, tzinfo=UTC),
     ):
         tracker = await SolarBonusTracker.async_create(
             hass,
@@ -578,7 +569,7 @@ async def test_fixed_hour_window(hass: HomeAssistant, hour: int, expect_bonus: b
     """A fixed window pays between start_hour and end_hour, exclusive of the end."""
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2026, 6, 15, hour, 30, 0, tzinfo=timezone.utc),
+        return_value=datetime(2026, 6, 15, hour, 30, 0, tzinfo=UTC),
     ):
         tracker = await SolarBonusTracker.async_create(hass, f"fixed_window_{hour}")
 
@@ -608,7 +599,7 @@ async def test_fixed_window_ignores_sun_state(hass: HomeAssistant):
 
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2026, 12, 21, 7, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2026, 12, 21, 7, 0, 0, tzinfo=UTC),
     ):
         tracker = await SolarBonusTracker.async_create(hass, "winter_morning")
 
@@ -703,7 +694,7 @@ async def test_calendar_year_counter_resets_without_contract_date(
     """Without a contract date the counter must still reset each calendar year."""
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2026, 12, 31, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2026, 12, 31, 12, 0, 0, tzinfo=UTC),
     ):
         tracker = await SolarBonusTracker.async_create(hass, "calendar_reset")
 
@@ -721,7 +712,7 @@ async def test_calendar_year_counter_resets_without_contract_date(
     # Roll over into the next calendar year
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2027, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2027, 1, 1, 12, 0, 0, tzinfo=UTC),
     ):
         with patch.object(tracker, "is_daylight", return_value=True):
             await tracker.async_calculate_bonus(
@@ -740,7 +731,7 @@ async def test_nextenergy_annual_limit_is_capped(hass: HomeAssistant):
     """The bonus stops once the annual limit is reached, feed-in continues."""
     with patch(
         "homeassistant.util.dt.now",
-        return_value=datetime(2026, 6, 15, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2026, 6, 15, 12, 0, 0, tzinfo=UTC),
     ):
         tracker = await SolarBonusTracker.async_create(
             hass,
@@ -784,14 +775,14 @@ async def test_is_daylight_unknown_sun_state_uses_hour_fallback(hass: HomeAssist
     # At noon → fallback returns True
     with patch(
         "custom_components.dynamic_energy_contract_calculator.solar_bonus.dt_util.now",
-        return_value=datetime(2025, 7, 1, 12, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2025, 7, 1, 12, 0, 0, tzinfo=UTC),
     ):
         assert tracker.is_daylight() is True
 
     # At 3 AM → fallback returns False
     with patch(
         "custom_components.dynamic_energy_contract_calculator.solar_bonus.dt_util.now",
-        return_value=datetime(2025, 7, 1, 3, 0, 0, tzinfo=timezone.utc),
+        return_value=datetime(2025, 7, 1, 3, 0, 0, tzinfo=UTC),
     ):
         assert tracker.is_daylight() is False
 
@@ -808,8 +799,58 @@ async def test_is_daylight_hour_fallback_boundary_hours(hass: HomeAssistant):
         for hour, expected in [(5, False), (6, True), (19, True), (20, False)]:
             with patch(
                 "custom_components.dynamic_energy_contract_calculator.solar_bonus.dt_util.now",
-                return_value=datetime(2025, 7, 1, hour, 0, 0, tzinfo=timezone.utc),
+                return_value=datetime(2025, 7, 1, hour, 0, 0, tzinfo=UTC),
             ):
                 assert tracker.is_daylight() is expected, (
                     f"hour={hour} expected {expected}"
                 )
+
+
+async def test_concurrent_platforms_share_one_tracker(hass: HomeAssistant):
+    """The sensor and binary_sensor platforms load at the same time.
+
+    Both must end up with the same tracker, or the binary sensor would read a
+    tracker that never counts production.
+    """
+    import asyncio
+
+    from custom_components.dynamic_energy_contract_calculator.const import DOMAIN
+    from custom_components.dynamic_energy_contract_calculator.solar_bonus import (
+        async_get_solar_bonus_tracker,
+    )
+
+    settings = {"contract_start_date": "2025-01-01"}
+    first, second = await asyncio.gather(
+        async_get_solar_bonus_tracker(hass, "shared-entry", settings),
+        async_get_solar_bonus_tracker(hass, "shared-entry", settings),
+    )
+
+    assert first is second
+    assert hass.data[DOMAIN]["solar_bonus"]["shared-entry"] is first
+    assert "solar_bonus_loading" not in hass.data[DOMAIN]
+
+
+async def test_listeners_are_notified_and_removable(hass: HomeAssistant):
+    tracker = await SolarBonusTracker.async_create(hass, "listener-entry")
+    calls = []
+    remove = tracker.async_add_listener(lambda: calls.append(1))
+
+    with patch.object(tracker, "is_daylight", return_value=True):
+        await tracker.async_calculate_bonus(
+            delta_kwh=1.0,
+            base_price=0.10,
+            production_markup=0.0,
+            bonus_percentage=10.0,
+            annual_limit_kwh=1.0,
+        )
+    assert calls == [1]
+    assert tracker.limit_reached(1.0)
+
+    await tracker.async_reset_year()
+    assert calls == [1, 1]
+    assert not tracker.limit_reached(1.0)
+
+    remove()
+    remove()  # removing twice is harmless
+    await tracker.async_reset_year()
+    assert calls == [1, 1]

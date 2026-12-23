@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -9,6 +10,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_SOURCES, SUBENTRY_TYPE_SOURCE
+from .netting import netting_in_force
+
+_LOGGER = logging.getLogger(__name__)
 
 REDACT_CONFIG: set[str] = set()
 REDACT_STATE = {"context"}
@@ -18,6 +22,7 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
+    _LOGGER.debug("Collecting diagnostics for entry %s", entry.entry_id)
 
     sources: list[dict[str, Any]] = []
     data: dict[str, Any] = {
@@ -42,6 +47,7 @@ async def async_get_config_entry_diagnostics(
     if tracker:
         data["netting"] = {
             "enabled": True,
+            "in_force": netting_in_force(),
             "net_consumption_kwh": tracker.net_consumption_kwh,
             "tax_balance_per_sensor": tracker.tax_balance_per_sensor,
         }
@@ -57,6 +63,19 @@ async def async_get_config_entry_diagnostics(
         }
     else:
         data["solar_bonus"] = {"enabled": False}
+
+    storage_tax_tracker = runtime.storage_tax_tracker if runtime is not None else None
+    if storage_tax_tracker:
+        data["storage_tax"] = {
+            "enabled": True,
+            "active": storage_tax_tracker.active,
+            "total_kwh": storage_tax_tracker.total_kwh,
+            "total_euro": storage_tax_tracker.total_euro,
+            "grid_content": storage_tax_tracker.grid_content,
+            "solar_content": storage_tax_tracker.solar_content,
+        }
+    else:
+        data["storage_tax"] = {"enabled": False}
 
     # Add binary sensor states
     binary_sensors = {}

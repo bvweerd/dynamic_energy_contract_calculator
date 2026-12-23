@@ -1,5 +1,6 @@
 import pytest
 from homeassistant.core import HomeAssistant
+
 from custom_components.dynamic_energy_contract_calculator.repair import (
     async_clear_issue,
     async_report_issue,
@@ -8,11 +9,11 @@ from custom_components.dynamic_energy_contract_calculator.repair import (
 
 async def test_async_report_issue_exception_handled(hass: HomeAssistant):
     def raise_issue(*args, **kwargs):
-        raise Exception("boom")
+        raise KeyError("issue_registry")
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(
-            "homeassistant.helpers.issue_registry.async_create_issue",
+            "custom_components.dynamic_energy_contract_calculator.repair.async_create_issue",
             raise_issue,
         )
         # Should not raise even if create_issue fails
@@ -21,11 +22,11 @@ async def test_async_report_issue_exception_handled(hass: HomeAssistant):
 
 async def test_async_clear_issue_exception_handled(hass: HomeAssistant):
     def raise_issue(*args, **kwargs):
-        raise Exception("boom")
+        raise KeyError("issue_registry")
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(
-            "homeassistant.helpers.issue_registry.async_delete_issue",
+            "custom_components.dynamic_energy_contract_calculator.repair.async_delete_issue",
             raise_issue,
         )
         async_clear_issue(hass, "x")

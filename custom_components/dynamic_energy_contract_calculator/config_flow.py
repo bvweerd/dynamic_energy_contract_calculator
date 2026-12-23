@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import copy
+import logging
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from homeassistant import config_entries
@@ -14,11 +16,13 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import selector
 
 from .const import (
+    CONF_HOME_BATTERY,
     CONF_PRICE_SENSOR,
     CONF_PRICE_SENSOR_GAS,
     CONF_PRICE_SETTINGS,
     CONF_SOURCE_TYPE,
     CONF_SOURCES,
+    DEFAULT_HOME_BATTERY,
     DEFAULT_PRICE_SETTINGS,
     DOMAIN,
     SOLAR_BONUS_BASE_OPTIONS,
@@ -26,9 +30,13 @@ from .const import (
     SOLAR_BONUS_WINDOW_OPTIONS,
     SOURCE_TYPE_GAS,
     SOURCE_TYPES,
+    STORAGE_TAX_START,
     SUBENTRY_TYPE_SOURCE,
     SUPPLIER_PRESETS,
 )
+from .tariffs import energy_tax_updates, to_vat_basis
+
+_LOGGER = logging.getLogger(__name__)
 
 if TYPE_CHECKING:  # pragma: no cover
     # Home Assistant 2026.10+ validates with probatio and aliases voluptuous to it
@@ -41,6 +49,7 @@ else:
 STEP_SELECT_SOURCES = "select_sources"
 STEP_PRICE_SETTINGS = "price_settings"
 STEP_LOAD_PRESET = "load_preset"
+STEP_HOME_BATTERY = "home_battery"
 
 # Field categories for smart preset loading
 GAS_CORE_FIELDS = {
@@ -72,6 +81,9 @@ ELECTRICITY_FIELDS = ELECTRICITY_CORE_FIELDS | {
     "solar_bonus_start_hour",
     "solar_bonus_end_hour",
     "solar_bonus_limit_period",
+    "solar_bonus_annual_euro_limit",
+    "solar_bonus_limits_production_markup",
+    "solar_bonus_solar_only",
     "contract_start_date",
     "reset_on_contract_anniversary",
 }
@@ -120,14 +132,28 @@ async def _get_energy_sensors(
     )
 
 
+def _with_configured(available: list[str], configured: list[str]) -> list[str]:
+    """Return *available* plus the configured sensors missing from it."""
+    return [*available, *(s for s in dict.fromkeys(configured) if s not in available)]
+
+
 def _apply_preset(
     price_settings: dict[str, Any], preset: dict[str, Any]
 ) -> dict[str, Any]:
     """Apply a supplier preset to current price settings.
 
-    Detects the preset type and only updates relevant fields.
+    Detects the preset type and only updates relevant fields. Amounts in a preset
+    exclude VAT; without a VAT percentage of its own, it follows the user's.
     Returns a new dict with the updated settings.
     """
+    if "vat_percentage" not in preset:
+        factor = to_vat_basis(price_settings)
+        preset = {
+            key: round(value * factor, 5)
+            if key in GAS_CORE_FIELDS | ELECTRICITY_CORE_FIELDS
+            else value
+            for key, value in preset.items()
+        }
     result = dict(price_settings)
     has_gas = any(preset.get(field, 0) != 0 for field in GAS_CORE_FIELDS)
     has_electricity = any(
@@ -156,6 +182,11 @@ def _build_price_settings_schema(
     current_price_sensor_gas = price_settings.get(CONF_PRICE_SENSOR_GAS, [])
     if isinstance(current_price_sensor_gas, str):
         current_price_sensor_gas = [current_price_sensor_gas]
+    # A configured sensor that is not loaded right now must stay selectable;
+    # without it the form cannot be submitted.
+    all_prices = _with_configured(
+        all_prices, [*current_price_sensor, *current_price_sensor_gas]
+    )
 
     schema_fields: dict[Any, Any] = {
         vol.Required(CONF_PRICE_SENSOR, default=current_price_sensor): selector(
@@ -196,9 +227,10 @@ def _build_price_settings_schema(
                 )
             elif key == "contract_start_date":
                 if current and current != "":
-                    schema_fields[vol.Optional(key, default=current)] = selector(
-                        {"date": {}}
-                    )
+                    # A default would come back when the user clears the field
+                    schema_fields[
+                        vol.Optional(key, description={"suggested_value": current})
+                    ] = selector({"date": {}})
                 else:
                     schema_fields[vol.Optional(key)] = selector({"date": {}})
             else:
@@ -208,10 +240,64 @@ def _build_price_settings_schema(
     return vol.Schema(schema_fields)
 
 
+def _build_home_battery_schema(
+    battery: dict[str, Any], all_sensors: list[str]
+) -> vol.Schema:
+    """Build the form for the storage tax correction."""
+
+    def sensors(key: str) -> Any:
+        return selector(
+            {
+                "select": {
+                    "options": _with_configured(all_sensors, battery[key]),
+                    "multiple": True,
+                    "mode": "dropdown",
+                }
+            }
+        )
+
+    fields: dict[str, Any] = {
+        "enabled": bool,
+        "start_date": selector({"date": {}}),
+        "charge_sensors": sensors("charge_sensors"),
+        "discharge_sensors": sensors("discharge_sensors"),
+        "efficiency": vol.All(vol.Coerce(float), vol.Range(min=1, max=100)),
+        "capacity": vol.All(vol.Coerce(float), vol.Range(min=0)),
+        "include_vat": bool,
+        "include_in_total": bool,
+    }
+    return vol.Schema(
+        {
+            vol.Required(key, default=battery[key]): validator
+            for key, validator in fields.items()
+        }
+    )
+
+
+def _home_battery_errors(
+    battery: dict[str, Any], grid_meters: set[str]
+) -> dict[str, str]:
+    """Return the form errors for the storage tax correction."""
+    if not battery["enabled"]:
+        return {}
+    errors: dict[str, str] = {}
+    if date.fromisoformat(battery["start_date"]) < STORAGE_TAX_START:
+        errors["start_date"] = "start_too_early"
+    used = set(grid_meters)
+    for key in ("charge_sensors", "discharge_sensors"):
+        if not battery[key]:
+            errors[key] = "battery_sensor_missing"
+        elif used & set(battery[key]):
+            errors[key] = "sensor_used_twice"
+        used |= set(battery[key])
+    return errors
+
+
 class _PriceSettingsMixin:
     """Shared price-settings steps used by both config and options flows."""
 
     price_settings: dict[str, Any]
+    home_battery: dict[str, Any]
 
     if TYPE_CHECKING:
         hass: HomeAssistant
@@ -224,6 +310,7 @@ class _PriceSettingsMixin:
         options = [
             {"value": "load_preset", "label": "Load Supplier Preset"},
             {"value": "price_settings", "label": "Price Settings"},
+            {"value": "home_battery", "label": "Home Battery"},
             {"value": "finish", "label": "Finish"},
         ]
         return vol.Schema(
@@ -291,6 +378,29 @@ class _PriceSettingsMixin:
             data_schema=_build_price_settings_schema(self.price_settings, all_prices),
         )
 
+    def _grid_meters(self) -> set[str]:
+        """Return the grid meters that are already configured."""
+        return set()
+
+    async def async_step_home_battery(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Set up the estimate of the storage tax correction."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self.home_battery = {**self.home_battery, **user_input}
+            errors = _home_battery_errors(self.home_battery, self._grid_meters())
+            if not errors:
+                return await self.async_step_user()
+
+        return self.async_show_form(  # type: ignore[attr-defined, no-any-return]
+            step_id=STEP_HOME_BATTERY,
+            data_schema=_build_home_battery_schema(
+                self.home_battery, await _get_energy_sensors(self.hass, None)
+            ),
+            errors=errors,
+        )
+
 
 class DynamicEnergyCalculatorConfigFlow(
     _PriceSettingsMixin, config_entries.ConfigFlow, domain=DOMAIN
@@ -302,12 +412,17 @@ class DynamicEnergyCalculatorConfigFlow(
     def __init__(self) -> None:
         super().__init__()
         self.context: ConfigFlowContext = {}
-        self.price_settings: dict[str, Any] = copy.deepcopy(DEFAULT_PRICE_SETTINGS)
+        self.price_settings: dict[str, Any] = {
+            **copy.deepcopy(DEFAULT_PRICE_SETTINGS),
+            **energy_tax_updates(DEFAULT_PRICE_SETTINGS),
+        }
+        self.home_battery: dict[str, Any] = copy.deepcopy(DEFAULT_HOME_BATTERY)
 
     async def async_step_user(
         self, user_input: dict[str, str] | None = None
     ) -> ConfigFlowResult:
-        await self.async_set_unique_id(DOMAIN)
+        # A form left open in a closed browser tab must not block a new attempt.
+        await self.async_set_unique_id(DOMAIN, raise_on_progress=False)
         if self._async_current_entries():
             return self.async_abort(reason="already_configured")
         if user_input is not None:
@@ -316,6 +431,8 @@ class DynamicEnergyCalculatorConfigFlow(
                 return await self.async_step_load_preset()
             elif choice == "price_settings":
                 return await self.async_step_price_settings()
+            elif choice == "home_battery":
+                return await self.async_step_home_battery()
             elif choice == "finish":
                 return self.async_create_entry(
                     title="Dynamic Energy Contract Calculator",
@@ -327,6 +444,7 @@ class DynamicEnergyCalculatorConfigFlow(
                             CONF_PRICE_SENSOR_GAS, []
                         ),
                         CONF_PRICE_SETTINGS: self.price_settings,
+                        CONF_HOME_BATTERY: self.home_battery,
                     },
                 )
         return self.async_show_form(step_id="user", data_schema=self._schema_user())
@@ -386,7 +504,10 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Select energy sensors for this source."""
-        if user_input is not None:
+        errors: dict[str, str] = {}
+        if user_input is not None and not user_input.get(CONF_SOURCES):
+            errors[CONF_SOURCES] = "source_sensor_missing"
+        elif user_input is not None:
             return self.async_create_entry(
                 title=self._source_type or "Source",
                 data={
@@ -401,7 +522,8 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
             step_id=STEP_SELECT_SOURCES,
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_SOURCES): selector(
+                    # Without a default the frontend selects the first sensor
+                    vol.Required(CONF_SOURCES, default=[]): selector(
                         {
                             "select": {
                                 "options": all_sensors,
@@ -412,6 +534,7 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
                     )
                 }
             ),
+            errors=errors,
         )
 
     async def async_step_reconfigure(
@@ -420,12 +543,16 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
         """Handle reconfiguration of an existing sub-entry."""
         entry = self._get_entry()
         subentry = self._get_reconfigure_subentry()
-        existing_source_type = subentry.data.get(CONF_SOURCE_TYPE)
-        existing_sources = subentry.data.get(CONF_SOURCES, [])
+        source_type = subentry.data.get(CONF_SOURCE_TYPE)
+        sources = subentry.data.get(CONF_SOURCES, [])
 
+        errors: dict[str, str] = {}
         if user_input is not None:
-            source_type = user_input.get(CONF_SOURCE_TYPE, existing_source_type)
-            sources = user_input.get(CONF_SOURCES, existing_sources)
+            source_type = user_input.get(CONF_SOURCE_TYPE, source_type)
+            sources = user_input.get(CONF_SOURCES, sources)
+            if not sources:
+                errors[CONF_SOURCES] = "source_sensor_missing"
+        if user_input is not None and not errors:
             return self.async_update_and_abort(
                 entry,
                 subentry,
@@ -436,15 +563,16 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
                 },
             )
 
-        all_sensors = await _get_energy_sensors(self.hass, existing_source_type)
+        all_sensors = _with_configured(
+            await _get_energy_sensors(self.hass, source_type),
+            sources,
+        )
 
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=vol.Schema(
                 {
-                    vol.Required(
-                        CONF_SOURCE_TYPE, default=existing_source_type
-                    ): selector(
+                    vol.Required(CONF_SOURCE_TYPE, default=source_type): selector(
                         {
                             "select": {
                                 "options": [
@@ -456,7 +584,7 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
                             }
                         }
                     ),
-                    vol.Required(CONF_SOURCES, default=existing_sources): selector(
+                    vol.Required(CONF_SOURCES, default=sources): selector(
                         {
                             "select": {
                                 "options": all_sensors,
@@ -467,6 +595,7 @@ class SourceSubEntryFlow(ConfigSubentryFlow):
                     ),
                 }
             ),
+            errors=errors,
         )
 
 
@@ -478,10 +607,27 @@ class DynamicEnergyCalculatorOptionsFlowHandler(
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         self.price_settings: dict[str, Any] = copy.deepcopy(
             config_entry.options.get(
-                CONF_PRICE_SETTINGS,
-                config_entry.data.get(CONF_PRICE_SETTINGS, DEFAULT_PRICE_SETTINGS),
+                CONF_PRICE_SETTINGS, config_entry.data.get(CONF_PRICE_SETTINGS)
             )
+            or {**DEFAULT_PRICE_SETTINGS, "per_unit_government_gas_tax": 0.0}
         )
+        # Without this setting, costs are booked without gas tax. The form must
+        # show that amount and not the default for new installations.
+        self.price_settings.setdefault("per_unit_government_gas_tax", 0.0)
+        self.home_battery: dict[str, Any] = {
+            **copy.deepcopy(DEFAULT_HOME_BATTERY),
+            **config_entry.options.get(
+                CONF_HOME_BATTERY, config_entry.data.get(CONF_HOME_BATTERY, {})
+            ),
+        }
+        self._configured_meters = {
+            sensor
+            for subentry in config_entry.subentries.values()
+            for sensor in subentry.data.get(CONF_SOURCES, [])
+        }
+
+    def _grid_meters(self) -> set[str]:
+        return self._configured_meters
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -497,6 +643,8 @@ class DynamicEnergyCalculatorOptionsFlowHandler(
                 return await self.async_step_load_preset()
             elif choice == "price_settings":
                 return await self.async_step_price_settings()
+            elif choice == "home_battery":
+                return await self.async_step_home_battery()
             elif choice == "finish":
                 return self.async_create_entry(
                     title="",
@@ -508,6 +656,7 @@ class DynamicEnergyCalculatorOptionsFlowHandler(
                             CONF_PRICE_SENSOR_GAS, []
                         ),
                         CONF_PRICE_SETTINGS: self.price_settings,
+                        CONF_HOME_BATTERY: self.home_battery,
                     },
                 )
         return self.async_show_form(step_id="user", data_schema=self._schema_user())
