@@ -100,7 +100,8 @@ def test_every_setting_is_in_one_section() -> None:
     assert sorted(in_form) == sorted(
         [CONF_PRICE_SENSOR, CONF_PRICE_SENSOR_GAS, *PRICE_SETTINGS_KEYS]
     )
-    assert set(DEFAULT_PRICE_SETTINGS) == set(PRICE_SETTINGS_KEYS)
+    # The default of the end date depends on the country
+    assert {*DEFAULT_PRICE_SETTINGS, "netting_end_date"} == set(PRICE_SETTINGS_KEYS)
     assert GAS_FIELDS | ELECTRICITY_FIELDS <= set(in_form)
 
 

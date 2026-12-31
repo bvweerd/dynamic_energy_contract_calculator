@@ -39,7 +39,7 @@ Enter all amounts **excluding VAT**. If your price sensor already includes VAT, 
 | `per_day_grid_operator_gas_connection_fee`, `per_day_supplier_gas_standing_charge` | Fixed gas costs per day |
 | `vat_percentage` | VAT added to all costs |
 | `production_price_include_vat` | Also add VAT to the feed-in price (default on). Turn it off when your supplier pays the bare market price |
-| `netting_enabled` | [Netting](#netting-salderingsregeling), until 31 December 2026 |
+| `netting_enabled`, `netting_end_date` | [Netting](#netting-salderingsregeling) and the first day without it |
 | `average_prices_to_hourly` | Show hourly averages of quarter-hour prices in the current price sensors. Costs are always booked at the price of the moment |
 | `solar_bonus_*`, `other_feed_in_device` | [Solar bonus](#solar-bonus) |
 | `contract_start_date`, `reset_on_contract_anniversary` | Reset all meters on each contract anniversary |
@@ -90,7 +90,7 @@ While a price sensor is unavailable the energy is kept and booked at the first p
 
 With netting enabled, energy fed in is credited with the energy tax (including VAT) charged earlier on the same number of kWh. While you have fed in more than you used, consumption carries no energy tax. The market price is not netted: each reading keeps its own price.
 
-The Dutch scheme [ends on 1 January 2027](https://www.rijksoverheid.nl/onderwerpen/energie-thuis/salderingsregeling). From that day the integration charges energy tax on all consumption and gives no tax credit, also halfway a contract year. A feed-in surplus from 2026 is not carried over. A message under Repairs reminds you to turn the option off.
+The Dutch scheme [ends on 1 January 2027](https://www.rijksoverheid.nl/onderwerpen/energie-thuis/salderingsregeling). From the day in `netting_end_date` the integration charges energy tax on all consumption and gives no tax credit, also halfway a contract year. Without a date of your own, that is 1 January 2027 when the country in Home Assistant is the Netherlands, and never in other countries. Clear the date if netting does not end for you. A feed-in surplus from before that day is not carried over. A message under Repairs reminds you to turn the option off.
 
 Netting is settled per contract year, so set the contract start date and the yearly reset, or call `reset_all_meters` yourself.
 

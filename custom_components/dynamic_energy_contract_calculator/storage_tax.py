@@ -188,7 +188,9 @@ class StorageTaxTracker:
         return self._active_on(dt_util.now().date())
 
     def _active_on(self, day: date) -> bool:
-        if self._price_settings.get("netting_enabled") and netting_in_force():
+        if self._price_settings.get("netting_enabled") and netting_in_force(
+            self._hass, self._price_settings
+        ):
             return False
         return day >= self.start_date
 
