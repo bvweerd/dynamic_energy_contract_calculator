@@ -1,81 +1,155 @@
+import json
+from pathlib import Path
+
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dynamic_energy_contract_calculator.config_flow import (
+    ELECTRICITY_FIELDS,
+    GAS_FIELDS,
+    PRICE_SECTIONS,
+    SOURCE_TYPE_OPTIONS,
     DynamicEnergyCalculatorConfigFlow,
     SourceSubEntryFlow,
     _apply_preset,
-    _build_price_settings_schema,
+    _build_settings_schema,
+    _get_price_sensors,
 )
 from custom_components.dynamic_energy_contract_calculator.const import (
+    CONF_HOME_BATTERY,
     CONF_PRICE_SENSOR,
     CONF_PRICE_SENSOR_GAS,
     CONF_PRICE_SETTINGS,
     CONF_SOURCE_TYPE,
     CONF_SOURCES,
+    DEFAULT_HOME_BATTERY,
     DEFAULT_PRICE_SETTINGS,
     DOMAIN,
+    PRICE_SETTINGS_KEYS,
     SOURCE_TYPE_CONSUMPTION,
     SOURCE_TYPE_GAS,
+    SOURCE_TYPE_PRODUCTION,
     SUBENTRY_TYPE_SOURCE,
+    SUPPLIER_PRESETS,
 )
 
+COMPONENT = Path(__file__).parent.parent / "custom_components" / DOMAIN
+SECTIONS = [*PRICE_SECTIONS, "home_battery"]
+EMPTY = {name: {} for name in SECTIONS}
 
-async def test_flow_creates_entry_after_finish(hass: HomeAssistant):
-    """Test that the main config flow creates an entry when 'finish' is selected."""
-    flow = DynamicEnergyCalculatorConfigFlow()
-    flow.hass = hass
-    flow.context = {}
 
-    result = await flow.async_step_user({"action": "finish"})
+async def _start_setup(hass: HomeAssistant):
+    return await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+
+
+async def test_setup_loads_presets_and_saves_the_settings(
+    hass: HomeAssistant, enable_custom_integrations: None
+):
+    hass.states.async_set("sensor.price", 0.2, {"unit_of_measurement": "EUR/kWh"})
+    form = await _start_setup(hass)
+    assert form["step_id"] == "user"
+
+    form = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {"supplier_presets": ["zonneplan_2026"]}
+    )
+    assert form["type"] == FlowResultType.FORM
+    assert form["step_id"] == "settings"
+
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {**EMPTY, "prices": {CONF_PRICE_SENSOR: ["sensor.price"]}}
+    )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert result["title"] == "Dynamic Energy Contract Calculator"
+    data = result["data"]
+    assert set(data) == {
+        CONF_PRICE_SENSOR,
+        CONF_PRICE_SENSOR_GAS,
+        CONF_PRICE_SETTINGS,
+        CONF_HOME_BATTERY,
+    }
+    assert data[CONF_PRICE_SENSOR] == ["sensor.price"]
+    assert data[CONF_PRICE_SETTINGS][CONF_PRICE_SENSOR] == ["sensor.price"]
+    assert data[CONF_PRICE_SETTINGS]["netting_enabled"] is True
+    assert data[CONF_HOME_BATTERY] == DEFAULT_HOME_BATTERY
 
 
-async def test_flow_price_settings_step(hass: HomeAssistant):
-    """Test that the price_settings step returns to user menu."""
+@pytest.mark.parametrize(
+    ("now", "gas_tax", "electricity_tax"),
+    [("2026-12-31", 0.60066, 0.09161), ("2027-01-02", 0.6163, 0.0880)],
+)
+@pytest.mark.parametrize("presets", [[], ["zonneplan_2026"]])
+async def test_new_entry_starts_with_the_statutory_energy_tax(
+    hass: HomeAssistant, freezer, now, gas_tax, electricity_tax, presets
+):
+    freezer.move_to(now)
     flow = DynamicEnergyCalculatorConfigFlow()
     flow.hass = hass
-    flow.context = {}
+    settings = flow.price_settings
+    assert settings["per_unit_government_electricity_tax"] == electricity_tax
 
-    result = await flow.async_step_user({"action": "price_settings"})
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "price_settings"
-
-    result = await flow.async_step_price_settings({"vat_percentage": 10.0})
-    assert flow.price_settings["vat_percentage"] == 10.0
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "user"
+    # Also after a preset that is only about electricity
+    form = await flow.async_step_user({"supplier_presets": presets})
+    assert form["data_schema"](EMPTY)["gas"]["per_unit_government_gas_tax"] == gas_tax
 
 
-async def test_flow_load_preset_step(hass: HomeAssistant):
-    """Test that load_preset step loads a preset and returns to user menu."""
-    flow = DynamicEnergyCalculatorConfigFlow()
-    flow.hass = hass
-    flow.context = {}
-
-    result = await flow.async_step_user({"action": "load_preset"})
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "load_preset"
-
-    result = await flow.async_step_load_preset({"supplier_preset": "zonneplan_2026"})
-    assert flow.price_settings["netting_enabled"] is True
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "user"
+def test_every_setting_is_in_one_section() -> None:
+    """A setting outside the sections would be lost when the form is saved."""
+    in_form = [key for keys in PRICE_SECTIONS.values() for key in keys]
+    assert sorted(in_form) == sorted(
+        [CONF_PRICE_SENSOR, CONF_PRICE_SENSOR_GAS, *PRICE_SETTINGS_KEYS]
+    )
+    assert set(DEFAULT_PRICE_SETTINGS) == set(PRICE_SETTINGS_KEYS)
+    assert GAS_FIELDS | ELECTRICITY_FIELDS <= set(in_form)
 
 
-async def test_flow_load_preset_none(hass: HomeAssistant):
-    """Test that selecting 'none' preset keeps current settings."""
-    flow = DynamicEnergyCalculatorConfigFlow()
-    flow.hass = hass
-    flow.context = {}
+@pytest.mark.parametrize("language", ["en", "nl"])
+def test_every_field_and_option_is_translated(language: str) -> None:
+    texts = json.loads(
+        (COMPONENT / "translations" / f"{language}.json").read_text("utf-8")
+    )
+    expected = {name: set(keys) for name, keys in PRICE_SECTIONS.items()}
+    expected["home_battery"] = set(DEFAULT_HOME_BATTERY)
+    for flow, step in (
+        ("config", "settings"),
+        ("options", "settings"),
+        ("options", "init"),
+    ):
+        sections = texts[flow]["step"][step]["sections"]
+        assert {
+            name: set(texts["data"]) for name, texts in sections.items()
+        } == expected
+        assert all(section["name"] for section in sections.values())
+    selectors = texts["selector"]
+    assert set(selectors["supplier_presets"]["options"]) == set(SUPPLIER_PRESETS)
+    assert set(selectors["source_type"]["options"]) == set(SOURCE_TYPE_OPTIONS)
 
-    original_vat = flow.price_settings["vat_percentage"]
-    result = await flow.async_step_load_preset({"supplier_preset": "none"})
-    assert flow.price_settings["vat_percentage"] == original_vat
-    assert result["type"] == FlowResultType.FORM
+
+async def test_price_sensors_are_recognised_by_unit(hass: HomeAssistant):
+    for entity_id, attributes in {
+        "input_number.electricity": {"unit_of_measurement": "EUR/kWh"},
+        "input_number.gas": {"unit_of_measurement": "€/m³"},
+        "sensor.gas": {"unit_of_measurement": "EUR/m³"},
+        "sensor.monetary": {"device_class": "monetary"},
+        "sensor.power": {"unit_of_measurement": "W"},
+        "number.electricity": {"unit_of_measurement": "EUR/kWh"},
+    }.items():
+        hass.states.async_set(entity_id, 1, attributes)
+    assert set(_get_price_sensors(hass)) == {
+        "input_number.electricity",
+        "input_number.gas",
+        "sensor.gas",
+        "sensor.monetary",
+    }
+
+
+def test_price_sensor_stored_as_text_is_shown_as_a_list() -> None:
+    fields = _build_settings_schema(
+        {CONF_PRICE_SENSOR: "sensor.price"}, DEFAULT_HOME_BATTERY, [], [], set()
+    )
+    prices = next(value for key, value in fields.items() if key == "prices")
+    assert prices.schema({})[CONF_PRICE_SENSOR] == ["sensor.price"]
 
 
 async def test_single_instance_abort(hass: HomeAssistant):
@@ -153,84 +227,12 @@ async def test_get_energy_sensors_filters_gas(hass: HomeAssistant):
     assert sensors == ["sensor.gas_total"]
 
 
-async def test_config_flow_accepts_input_number_price_sensors(hass: HomeAssistant):
-    """Test that config flow accepts input_number entities for price sensors."""
-    hass.states.async_set(
-        "input_number.electricity_tariff",
-        0.25,
-        {"unit_of_measurement": "EUR/kWh"},
-    )
-    hass.states.async_set(
-        "input_number.gas_tariff_euro_symbol",
-        0.85,
-        {"unit_of_measurement": "€/m³"},
-    )
-    hass.states.async_set(
-        "input_number.gas_tariff_eur",
-        0.90,
-        {"unit_of_measurement": "EUR/m³"},
-    )
-    hass.states.async_set(
-        "sensor.price_monetary",
-        0.20,
-        {"device_class": "monetary"},
-    )
-
-    all_prices = [
-        state.entity_id
-        for state in hass.states.async_all()
-        if (state.domain in ["sensor", "input_number"])
-        and (
-            state.attributes.get("device_class") == "monetary"
-            or state.attributes.get("unit_of_measurement") == "€/m³"
-            or state.attributes.get("unit_of_measurement") == "EUR/m³"
-            or state.attributes.get("unit_of_measurement") == "€/kWh"
-            or state.attributes.get("unit_of_measurement") == "EUR/kWh"
-        )
-    ]
-
-    assert "input_number.electricity_tariff" in all_prices
-    assert "input_number.gas_tariff_euro_symbol" in all_prices
-    assert "input_number.gas_tariff_eur" in all_prices
-    assert "sensor.price_monetary" in all_prices
-
-
-async def test_config_flow_supports_eur_m3_unit(hass: HomeAssistant):
-    """Test that config flow recognizes EUR/m³ unit for gas price sensors."""
-    hass.states.async_set(
-        "sensor.gas_price_eur",
-        0.75,
-        {"unit_of_measurement": "EUR/m³"},
-    )
-    hass.states.async_set(
-        "sensor.gas_price_euro_symbol",
-        0.80,
-        {"unit_of_measurement": "€/m³"},
-    )
-
-    all_prices = [
-        state.entity_id
-        for state in hass.states.async_all()
-        if (state.domain in ["sensor", "input_number"])
-        and (
-            state.attributes.get("device_class") == "monetary"
-            or state.attributes.get("unit_of_measurement") == "€/m³"
-            or state.attributes.get("unit_of_measurement") == "EUR/m³"
-            or state.attributes.get("unit_of_measurement") == "€/kWh"
-            or state.attributes.get("unit_of_measurement") == "EUR/kWh"
-        )
-    ]
-
-    assert "sensor.gas_price_eur" in all_prices
-    assert "sensor.gas_price_euro_symbol" in all_prices
-
-
 async def test_source_subentry_flow_user_step(hass: HomeAssistant):
     """Test SourceSubEntryFlow user step selects source type."""
     flow = SourceSubEntryFlow()
     flow.hass = hass
 
-    result = await flow.async_step_user({CONF_SOURCE_TYPE: SOURCE_TYPE_CONSUMPTION})
+    result = await flow.async_step_user({CONF_SOURCE_TYPE: "electricity_consumption"})
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "select_sources"
     assert flow._source_type == SOURCE_TYPE_CONSUMPTION
@@ -304,40 +306,6 @@ async def test_new_source_starts_without_a_sensor(hass: HomeAssistant):
     assert result["errors"] == {CONF_SOURCES: "source_sensor_missing"}
 
 
-@pytest.mark.parametrize(
-    ("now", "gas_tax", "electricity_tax"),
-    [("2026-12-31", 0.60066, 0.09161), ("2027-01-02", 0.6163, 0.0880)],
-)
-async def test_new_entry_starts_with_the_statutory_energy_tax(
-    hass: HomeAssistant, freezer, now, gas_tax, electricity_tax
-):
-    freezer.move_to(now)
-    flow = DynamicEnergyCalculatorConfigFlow()
-    flow.hass = hass
-    flow.context = {}
-
-    # Also after a preset that is only about electricity
-    await flow.async_step_load_preset({"supplier_preset": "zonneplan_2026"})
-    assert flow.price_settings["per_unit_government_gas_tax"] == gas_tax
-
-    flow = DynamicEnergyCalculatorConfigFlow()
-    settings = flow.price_settings
-    assert settings["per_unit_government_gas_tax"] == gas_tax
-    assert settings["per_unit_government_electricity_tax"] == electricity_tax
-
-
-@pytest.mark.parametrize("stored", [None, {"vat_percentage": 21.0}])
-async def test_options_do_not_add_gas_tax_to_an_existing_entry(
-    hass: HomeAssistant, stored
-):
-    """Without a stored gas tax nothing is booked, so the form must show 0."""
-    data = {} if stored is None else {CONF_PRICE_SETTINGS: stored}
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
-    flow = DynamicEnergyCalculatorConfigFlow.async_get_options_flow(entry)
-    schema = _build_price_settings_schema(flow.price_settings, [])
-    assert schema({})["per_unit_government_gas_tax"] == 0.0
-
-
 async def test_config_flow_get_supported_subentry_types(hass: HomeAssistant):
     """Test that the config flow returns SourceSubEntryFlow for 'source' sub-entry type."""
     entry = MockConfigEntry(domain=DOMAIN, data={}, entry_id="1")
@@ -359,13 +327,12 @@ async def test_apply_preset_updates_only_matching_fields() -> None:
         original,
         {
             "per_unit_supplier_gas_markup": 0.4,
-            "vat_percentage": 9.0,
+            "vat_percentage": 21.0,
             "per_unit_supplier_electricity_markup": 0.0,
         },
     )
     assert gas_only["per_unit_supplier_gas_markup"] == pytest.approx(0.4)
     assert gas_only["per_unit_supplier_electricity_markup"] == pytest.approx(1.0)
-    assert gas_only["vat_percentage"] == pytest.approx(9.0)
 
     electricity_only = _apply_preset(
         original,
@@ -392,118 +359,41 @@ async def test_apply_preset_updates_only_matching_fields() -> None:
     assert mixed["per_unit_supplier_gas_markup"] == pytest.approx(0.6)
 
 
-async def test_build_price_settings_schema_normalizes_string_price_sensor() -> None:
-    schema = _build_price_settings_schema(
-        {
-            CONF_PRICE_SENSOR: "sensor.price",
-            CONF_PRICE_SENSOR_GAS: "sensor.gas_price",
-            "contract_start_date": "",
-        },
-        ["sensor.price", "sensor.gas_price"],
-    )
-
-    result = schema(
-        {
-            CONF_PRICE_SENSOR: ["sensor.price"],
-            CONF_PRICE_SENSOR_GAS: ["sensor.gas_price"],
-            **{
-                key: value
-                for key, value in DEFAULT_PRICE_SETTINGS.items()
-                if key
-                not in (
-                    CONF_PRICE_SENSOR,
-                    CONF_PRICE_SENSOR_GAS,
-                    "contract_start_date",
-                )
-            },
-        }
-    )
-
-    assert result[CONF_PRICE_SENSOR] == ["sensor.price"]
-    assert result[CONF_PRICE_SENSOR_GAS] == ["sensor.gas_price"]
-    assert "contract_start_date" not in result
-
-
-async def test_build_price_settings_schema_with_contract_date_and_string_option() -> (
-    None
+@pytest.mark.parametrize(
+    ("option", "source_type", "offered", "selected"),
+    [
+        (
+            "electricity_production",
+            SOURCE_TYPE_PRODUCTION,
+            ["sensor.energy", "sensor.not_loaded"],
+            ["sensor.not_loaded"],
+        ),
+        ("gas_consumption", SOURCE_TYPE_GAS, ["sensor.gas"], []),
+    ],
+)
+async def test_reconfigure_offers_the_sensors_of_the_chosen_type(
+    hass: HomeAssistant,
+    enable_custom_integrations: None,
+    option,
+    source_type,
+    offered,
+    selected,
 ):
-    schema = _build_price_settings_schema(
-        {
-            CONF_PRICE_SENSOR: [],
-            CONF_PRICE_SENSOR_GAS: [],
-            "contract_start_date": "2025-01-15",
-            "custom_string": "abc",
-        },
-        [],
-    )
-
-    result = schema(
-        {
-            CONF_PRICE_SENSOR: [],
-            CONF_PRICE_SENSOR_GAS: [],
-            "contract_start_date": "2025-01-15",
-            **{
-                key: value
-                for key, value in DEFAULT_PRICE_SETTINGS.items()
-                if key
-                not in (CONF_PRICE_SENSOR, CONF_PRICE_SENSOR_GAS, "contract_start_date")
-            },
-        }
-    )
-
-    assert result["contract_start_date"] == "2025-01-15"
-
-
-async def test_build_price_settings_schema_custom_string_branch(monkeypatch) -> None:
-    monkeypatch.setattr(
-        "custom_components.dynamic_energy_contract_calculator.config_flow.DEFAULT_PRICE_SETTINGS",
-        {
-            **DEFAULT_PRICE_SETTINGS,
-            CONF_PRICE_SENSOR: [],
-            CONF_PRICE_SENSOR_GAS: [],
-            "custom_string_setting": "hello",
-        },
-    )
-
-    schema = _build_price_settings_schema(
-        {"custom_string_setting": "world"},
-        [],
-    )
-    result = schema(
-        {
-            "custom_string_setting": "value",
-            **{
-                key: value
-                for key, value in DEFAULT_PRICE_SETTINGS.items()
-                if key not in ("contract_start_date",)
-            },
-        }
-    )
-
-    assert result["custom_string_setting"] == "value"
-
-
-async def test_source_subentry_flow_reconfigure_form_and_submit(hass: HomeAssistant):
-    hass.states.async_set(
-        "sensor.energy_1",
-        0,
-        {"device_class": "energy", "state_class": "total"},
-    )
-    hass.states.async_set(
-        "sensor.energy_2",
-        0,
-        {"device_class": "energy", "state_class": "total_increasing"},
-    )
+    """Switching to gas must not keep the electricity meter."""
+    for name in ("energy", "gas"):
+        hass.states.async_set(
+            f"sensor.{name}", 0, {"device_class": name, "state_class": "total"}
+        )
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=2,
         data={},
-        entry_id="reconfigure-entry",
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_SOURCE,
                 "data": {
                     CONF_SOURCE_TYPE: SOURCE_TYPE_CONSUMPTION,
-                    CONF_SOURCES: ["sensor.energy_1"],
+                    CONF_SOURCES: ["sensor.not_loaded"],
                 },
                 "title": SOURCE_TYPE_CONSUMPTION,
                 "unique_id": None,
@@ -511,33 +401,26 @@ async def test_source_subentry_flow_reconfigure_form_and_submit(hass: HomeAssist
         ],
     )
     entry.add_to_hass(hass)
-    subentry = next(iter(entry.subentries.values()))
-    flow = SourceSubEntryFlow()
-    flow.hass = hass
-    flow.handler = DOMAIN
-    flow.context = {}
-    flow._get_entry = lambda: entry
-    flow._get_reconfigure_subentry = lambda: subentry
-    flow.async_update_and_abort = lambda entry_arg, subentry_arg, **kwargs: {
-        "type": FlowResultType.ABORT,
-        "entry": entry_arg,
-        "subentry": subentry_arg,
-        **kwargs,
-    }
+    subentry_id = next(iter(entry.subentries))
+    manager = hass.config_entries.subentries
 
-    result = await flow.async_step_reconfigure()
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "reconfigure"
-
-    result = await flow.async_step_reconfigure(
-        {
-            CONF_SOURCE_TYPE: SOURCE_TYPE_GAS,
-            CONF_SOURCES: ["sensor.energy_2"],
-        }
+    form = await manager.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_SOURCE),
+        context={"source": "reconfigure", "subentry_id": subentry_id},
     )
+    assert form["step_id"] == "reconfigure"
+    form = await manager.async_configure(form["flow_id"], {CONF_SOURCE_TYPE: option})
+    assert form["step_id"] == "select_sources"
+    assert form["data_schema"]({}) == {CONF_SOURCES: selected}
+    picker = form["data_schema"].schema[CONF_SOURCES]
+    assert picker.config["include_entities"] == offered
+
+    result = await manager.async_configure(form["flow_id"], {CONF_SOURCES: offered})
     assert result["type"] == FlowResultType.ABORT
-    assert result["title"] == SOURCE_TYPE_GAS
-    assert result["data"][CONF_SOURCES] == ["sensor.energy_2"]
+    assert result["reason"] == "reconfigure_successful"
+    subentry = entry.subentries[subentry_id]
+    assert subentry.title == source_type
+    assert subentry.data == {CONF_SOURCE_TYPE: source_type, CONF_SOURCES: offered}
 
 
 async def test_abandoned_setup_does_not_block_a_new_one(

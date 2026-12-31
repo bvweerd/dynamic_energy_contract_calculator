@@ -16,14 +16,12 @@ A Home Assistant integration that calculates what your electricity and gas cost 
 ## Configuration
 
 1. Go to **Settings → Devices & services → Add integration** and choose **Dynamic Energy Contract Calculator**.
-2. Optionally load one or more [presets](#presets), then open **Price settings** to select your price sensors and check the tariffs. Choose **Finish**. With a home battery, see also [Storage tax correction](#storage-tax-correction-home-battery).
+2. Optionally select one or more [presets](#presets). In the next step, select your price sensors, check the tariffs and submit. With a home battery, see also [Storage tax correction](#storage-tax-correction-home-battery).
 3. On the integration page, add one or more **energy sources**: a type (electricity consumption, electricity production or gas) and its cumulative meter sensors.
 
 Everything can be changed later: tariffs through **Configure**, sources through the menu of each source.
 
 Meters may report in any energy or volume unit Home Assistant knows; they are converted to kWh or m³. Several price sensors are added together, for example a market price and a surcharge helper. Prices must be per kWh or per m³.
-
-![Price settings](assets/readme/price_settings.png)
 
 ### Price settings
 
@@ -119,7 +117,7 @@ Not included: Zonneplan pays no bonus on feed-in from its own battery, and suppl
 
 ### Storage tax correction (home battery)
 
-From 1 January 2027 a supplier may leave grid energy that you only store in a home battery and feed back out of the energy tax ([policy decree, section 4.11](https://zoek.officielebekendmakingen.nl/stcrt-2026-41157.html)). Turn on **Home Battery** in the options to estimate that amount. It is off by default.
+From 1 January 2027 a supplier may leave grid energy that you only store in a home battery and feed back out of the energy tax ([policy decree, section 4.11](https://zoek.officielebekendmakingen.nl/stcrt-2026-41157.html)). Turn it on in the **Home battery** section of the settings to estimate that amount. It is off by default.
 
 > **This is an estimate, not an entitlement.** Suppliers take part voluntarily, may use another method and decide what you get. Ask whether yours takes part and whether your battery qualifies; control by a third party may exclude it.
 
@@ -149,7 +147,7 @@ The decree leaves these points open, so they are assumptions:
 
 ## Presets
 
-A preset only overwrites the settings it defines, so you can load several after each other. Load a 2027 preset from 1 January 2027. The 2027 presets follow your `vat_percentage`: with `0`, the amounts are filled in including VAT. Check the result against your own contract; the values and sources are in [`const.py`](custom_components/dynamic_energy_contract_calculator/const.py).
+A preset only overwrites the settings it defines, so you can select several; they are applied in the order in which you select them. Under **Configure**, the form first shows the resulting amounts and saves them when you submit again. Load a 2027 preset from 1 January 2027. Presets keep your `vat_percentage` and follow it: with `0`, the amounts are filled in including VAT. Check the result against your own contract; the values and sources are in [`const.py`](custom_components/dynamic_energy_contract_calculator/const.py).
 
 | Preset | Sets |
 | --- | --- |
