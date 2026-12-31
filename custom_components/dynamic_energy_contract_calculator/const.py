@@ -80,6 +80,7 @@ PRICE_SETTINGS_KEYS = [
     "vat_percentage",
     "production_price_include_vat",
     "netting_enabled",
+    "netting_end_date",
     "average_prices_to_hourly",
     "solar_bonus_enabled",
     "solar_bonus_percentage",
@@ -354,6 +355,10 @@ for _operator, (_electricity, _gas) in GRID_FEES_2027.items():
     }
 
 SUBENTRY_TYPE_SOURCE = "source"
+
+# The netting_end_date setting is the first day without netting; empty for no end.
+# It is not in DEFAULT_PRICE_SETTINGS, because its default depends on the country.
+CONF_NETTING_END_DATE = "netting_end_date"
 
 # First day without the Dutch netting scheme (salderingsregeling). Energy fed
 # in from this day on no longer offsets the energy tax on consumption, also

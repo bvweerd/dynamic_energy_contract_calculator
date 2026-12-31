@@ -18,6 +18,7 @@ from homeassistant.helpers.selector import selector
 
 from .const import (
     CONF_HOME_BATTERY,
+    CONF_NETTING_END_DATE,
     CONF_PRICE_SENSOR,
     CONF_PRICE_SENSOR_GAS,
     CONF_PRICE_SETTINGS,
@@ -35,6 +36,7 @@ from .const import (
     SUBENTRY_TYPE_SOURCE,
     SUPPLIER_PRESETS,
 )
+from .netting import default_netting_end
 from .tariffs import energy_tax_updates, to_vat_basis
 
 _LOGGER = logging.getLogger(__name__)
@@ -71,6 +73,7 @@ PRICE_SECTIONS: dict[str, tuple[str, ...]] = {
         "per_day_government_electricity_tax_rebate",
         "production_price_include_vat",
         "netting_enabled",
+        CONF_NETTING_END_DATE,
     ),
     "gas": (
         "per_unit_supplier_gas_markup",
@@ -297,9 +300,9 @@ def _price_field(
         return vol.Required(key, default=sensors), _sensor_selector(
             all_prices, sensors, {"domain": ["sensor", "input_number"]}
         )
-    default = DEFAULT_PRICE_SETTINGS[key]
+    default = DEFAULT_PRICE_SETTINGS.get(key)
     current = price_settings.get(key, default)
-    if key == "contract_start_date":
+    if key in ("contract_start_date", CONF_NETTING_END_DATE):
         # A default would come back when the user clears the field
         description = {"suggested_value": current} if current else None
         return vol.Optional(key, description=description), selector({"date": {}})
@@ -430,6 +433,8 @@ class _SettingsFlowMixin:
             for name in PRICE_SECTIONS
             for key, value in user_input[name].items()
         }
+        # Without a value the default of the country would apply again
+        self.price_settings.setdefault(CONF_NETTING_END_DATE, "")
         self.home_battery = {**self.home_battery, **user_input[SECTION_HOME_BATTERY]}
 
     def _entry_data(self) -> dict[str, Any]:
@@ -467,6 +472,9 @@ class _SettingsFlowMixin:
             # The frontend does not show errors of fields inside a section
             errors["base"] = error
 
+        if CONF_NETTING_END_DATE not in self.price_settings:
+            end = default_netting_end(self.hass)
+            self.price_settings[CONF_NETTING_END_DATE] = end.isoformat() if end else ""
         fields = _build_settings_schema(
             self.price_settings,
             self.home_battery,

@@ -84,7 +84,8 @@
               "per_day_supplier_electricity_standing_charge": "Electricity standing charge per day",
               "per_day_government_electricity_tax_rebate": "Electricity tax rebate per day",
               "production_price_include_vat": "Apply VAT to production price",
-              "netting_enabled": "Enable netting (salderingsregeling, until 31 December 2026)"
+              "netting_enabled": "Enable netting (salderingsregeling)",
+              "netting_end_date": "First day without netting (Netherlands: 1 January 2027, empty = no end date)"
             }
           },
           "gas": {
@@ -177,7 +178,8 @@
               "per_day_supplier_electricity_standing_charge": "Electricity standing charge per day",
               "per_day_government_electricity_tax_rebate": "Electricity tax rebate per day",
               "production_price_include_vat": "Apply VAT to production price",
-              "netting_enabled": "Enable netting (salderingsregeling, until 31 December 2026)"
+              "netting_enabled": "Enable netting (salderingsregeling)",
+              "netting_end_date": "First day without netting (Netherlands: 1 January 2027, empty = no end date)"
             }
           },
           "gas": {
@@ -253,7 +255,8 @@
               "per_day_supplier_electricity_standing_charge": "Electricity standing charge per day",
               "per_day_government_electricity_tax_rebate": "Electricity tax rebate per day",
               "production_price_include_vat": "Apply VAT to production price",
-              "netting_enabled": "Enable netting (salderingsregeling, until 31 December 2026)"
+              "netting_enabled": "Enable netting (salderingsregeling)",
+              "netting_end_date": "First day without netting (Netherlands: 1 January 2027, empty = no end date)"
             }
           },
           "gas": {
@@ -472,8 +475,8 @@
       "description": "Price sensor {sensor} is unavailable or has invalid data."
     },
     "netting_ended": {
-      "title": "Netting (salderingsregeling) has ended",
-      "description": "The Dutch netting scheme ended on 1 January 2027. The integration has stopped netting: consumption is charged energy tax in full and feed-in earns no tax credit. Costs booked before that date are unchanged.\n\nCheck your energy tax, tax rebate, grid fees and feed-in compensation for 2027 in the integration's options, and turn off netting there to remove this message."
+      "title": "Netting has ended",
+      "description": "Netting ended on {date}, the date in your settings or, in the Netherlands, the end of the salderingsregeling. The integration has stopped netting: consumption is charged energy tax in full and feed-in earns no tax credit. Costs booked before that date are unchanged.\n\nCheck your energy tax, tax rebate, grid fees and feed-in compensation in the integration's options, and turn off netting there to remove this message. Does netting still apply to you? Then change or clear the end date there."
     },
     "energy_tax_outdated": {
       "title": "Update the energy tax to the 2027 rates",

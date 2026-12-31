@@ -23,7 +23,7 @@ from .contract import (
     parse_contract_date,
 )
 from .entity import BaseUtilitySensor, DynamicEnergySensor
-from .netting import NettingTracker, netting_in_force
+from .netting import NettingTracker
 from .solar_bonus import SolarBonusTracker
 from .storage_tax import StorageTaxTracker
 
@@ -38,7 +38,7 @@ def _build_netting_attributes(
     balances = tracker.tax_balance_per_sensor
     total_balance = round(sum(balances.values()), 8)
     return {
-        "netting_enabled": netting_in_force(),
+        "netting_enabled": tracker.in_force,
         "netting_net_consumption_kwh": round(tracker.net_consumption_kwh, 8),
         "netting_tax_balance_eur": total_balance,
     }

@@ -1,4 +1,4 @@
-"""Helpers for handling Dutch netting (salderingsregeling).
+"""Helpers for handling netting, such as the Dutch salderingsregeling.
 
 The Dutch netting regulation (salderingsregeling) allows consumers to offset
 their electricity consumption against their production (e.g., from solar panels).
@@ -9,15 +9,17 @@ the tax rate changes mid-contract, the correct rate is applied to consumption
 that occurred during each period. Production is credited against consumption
 in FIFO order, ensuring accurate tax calculations.
 
-The scheme ends on NETTING_END_DATE. From that day the tracker keeps its last
-balance, but consumption is taxed in full and production earns no tax credit.
+The Dutch scheme ends on NETTING_END_DATE; other countries have their own end
+date or none, see netting_end. From that day the tracker keeps its last balance, but consumption is taxed in full and production earns no tax credit.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
@@ -25,12 +27,14 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_NETTING_END_DATE,
     NETTING_END_DATE,
     NETTING_STORAGE_KEY_PREFIX,
     NETTING_STORAGE_VERSION,
     SOURCE_TYPE_CONSUMPTION,
     STORAGE_SAVE_DELAY_SECONDS,
 )
+from .contract import parse_contract_date
 
 # Modes of the consumption sensors that split kWh by whether the netted value
 # was a cost or a payout.
@@ -42,9 +46,29 @@ if TYPE_CHECKING:  # pragma: no cover
 _LOGGER = logging.getLogger(__name__)
 
 
-def netting_in_force() -> bool:
+def default_netting_end(hass: HomeAssistant) -> date | None:
+    """Return the first day without netting for the country of the user.
+
+    Only the Dutch scheme has a known end date for everybody. Without a country
+    in Home Assistant, the time zone tells whether this is the Netherlands.
+    """
+    country = hass.config.country
+    if country == "NL" or (not country and hass.config.time_zone == "Europe/Amsterdam"):
+        return NETTING_END_DATE
+    return None
+
+
+def netting_end(hass: HomeAssistant, price_settings: Mapping[str, Any]) -> date | None:
+    """Return the first day without netting, or None when it does not end."""
+    if CONF_NETTING_END_DATE not in price_settings:
+        return default_netting_end(hass)
+    return parse_contract_date(price_settings[CONF_NETTING_END_DATE])
+
+
+def netting_in_force(hass: HomeAssistant, price_settings: Mapping[str, Any]) -> bool:
     """Return whether the netting scheme still applies today (local date)."""
-    return dt_util.now().date() < NETTING_END_DATE
+    end = netting_end(hass, price_settings)
+    return end is None or dt_util.now().date() < end
 
 
 @dataclass
@@ -202,6 +226,11 @@ class NettingTracker:
         self._price_settings = price_settings
 
     @property
+    def in_force(self) -> bool:
+        """Return whether netting still applies today."""
+        return netting_in_force(self._hass, self._price_settings)
+
+    @property
     def net_consumption_kwh(self) -> float:
         """Return the current net electricity consumption (kWh)."""
         return self._net_consumption_kwh
@@ -288,7 +317,7 @@ class NettingTracker:
         """
         if delta_kwh <= 0:
             return 0.0, 0.0
-        if not netting_in_force():
+        if not self.in_force:
             return delta_kwh, round(delta_kwh * tax_unit_price, 8)
 
         async with self._lock:
@@ -340,7 +369,7 @@ class NettingTracker:
             Tuple of (credited_kwh, credited_value, sensor_adjustments).
             sensor_adjustments is always empty in this model.
         """
-        if delta_kwh <= 0 or not netting_in_force():
+        if delta_kwh <= 0 or not self.in_force:
             return 0.0, 0.0, []
 
         async with self._lock:

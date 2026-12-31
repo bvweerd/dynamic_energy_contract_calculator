@@ -5,6 +5,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.dynamic_energy_contract_calculator import netting
 from custom_components.dynamic_energy_contract_calculator.const import (
     CONF_HOME_BATTERY,
     CONF_PRICE_SENSOR,
@@ -13,6 +14,7 @@ from custom_components.dynamic_energy_contract_calculator.const import (
     DEFAULT_HOME_BATTERY,
     DEFAULT_PRICE_SETTINGS,
     DOMAIN,
+    NETTING_END_DATE,
 )
 
 STORED = {
@@ -20,6 +22,7 @@ STORED = {
     CONF_PRICE_SENSOR: ["sensor.not_loaded"],
     CONF_PRICE_SENSOR_GAS: [],
     "contract_start_date": "2025-05-01",
+    "netting_end_date": "",
 }
 
 
@@ -139,3 +142,20 @@ async def test_sections_changed_by_a_preset_are_open(hass: HomeAssistant):
     }
     assert is_open["gas"]
     assert not is_open["solar_bonus"]
+
+
+@pytest.mark.parametrize(("country", "end"), [("NL", "2027-01-01"), ("BE", None)])
+async def test_netting_end_date_follows_the_country(
+    hass: HomeAssistant, monkeypatch, country, end
+):
+    """The form suggests the end for the country; an empty date is stored."""
+    monkeypatch.setattr(netting, "NETTING_END_DATE", NETTING_END_DATE)
+    hass.config.country = country
+    entry, form = await _open(hass, dict(DEFAULT_PRICE_SETTINGS))
+    fields = form["data_schema"].schema["electricity"].schema.schema
+    field = next(key for key in fields if key == "netting_end_date")
+    assert (field.description or {}).get("suggested_value") == end
+
+    await hass.config_entries.options.async_configure(form["flow_id"], _sections())
+    assert entry.options[CONF_PRICE_SETTINGS]["netting_end_date"] == ""
+    assert netting.netting_end(hass, entry.options[CONF_PRICE_SETTINGS]) is None

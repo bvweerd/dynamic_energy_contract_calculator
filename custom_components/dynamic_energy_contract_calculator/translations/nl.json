@@ -84,7 +84,8 @@
               "per_day_supplier_electricity_standing_charge": "Vaste kosten elektriciteit per dag",
               "per_day_government_electricity_tax_rebate": "Belastingteruggave elektriciteit per dag",
               "production_price_include_vat": "BTW toepassen op terugleverprijs",
-              "netting_enabled": "Salderingsregeling inschakelen (tot en met 31 december 2026)"
+              "netting_enabled": "Salderen inschakelen",
+              "netting_end_date": "Eerste dag zonder salderen (Nederland: 1 januari 2027, leeg = geen einddatum)"
             }
           },
           "gas": {
@@ -177,7 +178,8 @@
               "per_day_supplier_electricity_standing_charge": "Vaste kosten elektriciteit per dag",
               "per_day_government_electricity_tax_rebate": "Belastingteruggave elektriciteit per dag",
               "production_price_include_vat": "BTW toepassen op terugleverprijs",
-              "netting_enabled": "Salderingsregeling inschakelen (tot en met 31 december 2026)"
+              "netting_enabled": "Salderen inschakelen",
+              "netting_end_date": "Eerste dag zonder salderen (Nederland: 1 januari 2027, leeg = geen einddatum)"
             }
           },
           "gas": {
@@ -253,7 +255,8 @@
               "per_day_supplier_electricity_standing_charge": "Vaste kosten elektriciteit per dag",
               "per_day_government_electricity_tax_rebate": "Belastingteruggave elektriciteit per dag",
               "production_price_include_vat": "BTW toepassen op terugleverprijs",
-              "netting_enabled": "Salderingsregeling inschakelen (tot en met 31 december 2026)"
+              "netting_enabled": "Salderen inschakelen",
+              "netting_end_date": "Eerste dag zonder salderen (Nederland: 1 januari 2027, leeg = geen einddatum)"
             }
           },
           "gas": {
@@ -472,8 +475,8 @@
       "description": "Prijssensor {sensor} is niet beschikbaar of ongeldig."
     },
     "netting_ended": {
-      "title": "De salderingsregeling is beëindigd",
-      "description": "De salderingsregeling is op 1 januari 2027 gestopt. De integratie saldeert niet meer: over verbruik wordt de volledige energiebelasting gerekend en teruglevering levert geen belastingvoordeel meer op. Kosten van vóór die datum zijn niet gewijzigd.\n\nControleer in de opties van de integratie de energiebelasting, belastingvermindering, netbeheerkosten en terugleververgoeding voor 2027 en zet salderen daar uit om deze melding te verwijderen."
+      "title": "Salderen is beëindigd",
+      "description": "Salderen is gestopt op {date}: de datum in je instellingen of, in Nederland, het einde van de salderingsregeling. De integratie saldeert niet meer: over verbruik wordt de volledige energiebelasting gerekend en teruglevering levert geen belastingvoordeel meer op. Kosten van vóór die datum zijn niet gewijzigd.\n\nControleer in de opties van de integratie de energiebelasting, belastingvermindering, netbeheerkosten en terugleververgoeding en zet salderen daar uit om deze melding te verwijderen. Mag jij nog wel salderen? Pas de einddatum daar dan aan of maak hem leeg."
     },
     "energy_tax_outdated": {
       "title": "Zet de energiebelasting op de tarieven van 2027",
