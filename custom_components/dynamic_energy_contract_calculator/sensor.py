@@ -17,6 +17,7 @@ from homeassistant.helpers.event import (
     async_track_time_change,
 )
 from homeassistant.helpers.issue_registry import IssueSeverity
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_HOME_BATTERY,
@@ -40,7 +41,7 @@ from .device_compat import (
     remove_device_from_entry,
 )
 from .entity import BaseUtilitySensor, DynamicEnergySensor
-from .netting import NettingTracker, netting_in_force
+from .netting import NettingTracker, netting_end
 from .price_sensor import CurrentElectricityPriceSensor
 from .repair import async_clear_issue, async_report_issue
 from .solar_bonus import SolarBonusTracker, async_get_solar_bonus_tracker
@@ -479,7 +480,7 @@ async def _async_create_storage_tax_tracker(
 def _async_update_year_issues(
     hass: HomeAssistant, price_settings: dict[str, Any]
 ) -> None:
-    """Point out settings that 1 January 2027 made out of date."""
+    """Point out settings that a change of the rules made out of date."""
     if energy_tax_updates(price_settings):
         async_report_issue(
             hass,
@@ -490,9 +491,14 @@ def _async_update_year_issues(
         )
     else:
         async_clear_issue(hass, "energy_tax_outdated")
-    if price_settings.get("netting_enabled") and not netting_in_force():
+    end = netting_end(hass, price_settings)
+    if price_settings.get("netting_enabled") and end and dt_util.now().date() >= end:
         async_report_issue(
-            hass, "netting_ended", "netting_ended", severity=IssueSeverity.WARNING
+            hass,
+            "netting_ended",
+            "netting_ended",
+            {"date": end.isoformat()},
+            severity=IssueSeverity.WARNING,
         )
     else:
         async_clear_issue(hass, "netting_ended")

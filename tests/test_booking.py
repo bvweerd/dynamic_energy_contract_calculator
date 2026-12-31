@@ -157,6 +157,47 @@ async def test_netting_surplus_is_not_carried_into_2027(hass, freezer, monkeypat
     assert _value(hass, "sensor_used_kwh_during_cost_total") == 10
 
 
+@pytest.mark.parametrize(
+    ("country", "settings", "nets"),
+    [
+        ("NL", {}, False),
+        (None, {}, False),  # the time zone is Europe/Amsterdam
+        ("BE", {}, True),
+        ("BE", {"netting_end_date": "2027-01-01"}, False),
+        ("BE", {"netting_end_date": "2031-01-01"}, True),
+        ("NL", {"netting_end_date": ""}, True),
+    ],
+)
+async def test_netting_end_depends_on_country_and_setting(
+    hass, freezer, monkeypatch, country, settings, nets
+):
+    """Netting must not stop for users outside the Netherlands."""
+    monkeypatch.setattr(netting, "NETTING_END_DATE", NETTING_END_DATE)
+    hass.config.country = country
+    freezer.move_to(datetime(2027, 1, 5, 12, 0, tzinfo=AMS))
+    await _reading(hass, "sensor.used", 0)
+    await _reading(hass, "sensor.fed", 0)
+    await _setup(
+        hass,
+        {
+            "sensor.used": SOURCE_TYPE_CONSUMPTION,
+            "sensor.fed": SOURCE_TYPE_PRODUCTION,
+        },
+        netting_enabled=True,
+        **settings,
+    )
+    await _reading(hass, "sensor.fed", 10)
+    await _reading(hass, "sensor.used", 10)
+    tax = 0 if nets else 10 * 0.10 * 1.21
+    assert _value(hass, "sensor_used_cost_total") == pytest.approx(
+        10 * 0.20 * 1.21 + tax
+    )
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "netting_ended")
+    assert (issue is None) is nets
+    if issue:
+        assert issue.translation_placeholders == {"date": "2027-01-01"}
+
+
 async def test_no_netting_message_when_netting_is_off(hass, freezer, monkeypatch):
     monkeypatch.setattr(netting, "NETTING_END_DATE", NETTING_END_DATE)
     freezer.move_to(datetime(2027, 1, 5, 12, 0, tzinfo=AMS))

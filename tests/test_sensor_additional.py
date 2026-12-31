@@ -473,7 +473,11 @@ async def test_sensor_async_setup_entry_creates_new_trackers(hass: HomeAssistant
                 return_value=type(
                     "Netting",
                     (),
-                    {"tax_balance_per_sensor": {}, "net_consumption_kwh": 0.0},
+                    {
+                        "tax_balance_per_sensor": {},
+                        "net_consumption_kwh": 0.0,
+                        "in_force": True,
+                    },
                 )()
             ),
         )
@@ -514,6 +518,7 @@ async def test_sensor_async_setup_entry_reuses_trackers_and_anniversary_callback
             self.next_anniversary = datetime(2026, 1, 2, tzinfo=UTC).date()
             self.tax_balance_per_sensor = {}
             self.net_consumption_kwh = 0.0
+            self.in_force = True
 
         def update_price_settings(self, price_settings):
             self.updated = price_settings
