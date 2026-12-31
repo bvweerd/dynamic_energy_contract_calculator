@@ -290,3 +290,17 @@ def test_presets_for_2027_follow_the_vat_basis_of_the_user(name):
             assert including[key] == pytest.approx(value * 1.21, abs=0.00001)
         else:
             assert including[key] == value
+
+
+def test_combined_presets_keep_one_vat_basis():
+    """A later preset must not add VAT to amounts that already include it."""
+    settings = {**DEFAULT_PRICE_SETTINGS, "vat_percentage": 0.0}
+    for name in ("zonneplan_2026", "greenchoice_gas_2026"):
+        settings = _apply_preset(settings, SUPPLIER_PRESETS[name])
+    assert settings["vat_percentage"] == 0.0
+    assert settings["per_unit_supplier_electricity_markup"] == pytest.approx(
+        0.02, abs=1e-5
+    )
+    assert settings["per_unit_supplier_gas_markup"] == pytest.approx(0.49671, abs=1e-4)
+    # Zonneplan pays this amount without VAT
+    assert settings["per_unit_supplier_electricity_production_markup"] == 0.02

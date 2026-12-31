@@ -11,6 +11,9 @@ from pytest_homeassistant_custom_component.common import (
 )
 from test_booking import AMS, SETTINGS, _custom_integrations, _reading, _value
 
+from custom_components.dynamic_energy_contract_calculator.config_flow import (
+    PRICE_SECTIONS,
+)
 from custom_components.dynamic_energy_contract_calculator.const import (
     CONF_HOME_BATTERY,
     CONF_PRICE_SENSOR,
@@ -429,27 +432,20 @@ async def test_several_batteries_are_added_up_once(hass, house):
 
 async def _battery_form(hass, entry, **changes):
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"action": "home_battery"}
-    )
-    assert result["step_id"] == "home_battery"
-    form = {
+    battery = {
         **DEFAULT_HOME_BATTERY,
         "enabled": True,
         "charge_sensors": ["sensor.charge"],
         "discharge_sensors": ["sensor.discharge"],
         **changes,
     }
+    form = {**{name: {} for name in PRICE_SECTIONS}, "home_battery": battery}
     return await hass.config_entries.options.async_configure(result["flow_id"], form)
 
 
 async def test_options_flow_turns_it_on(hass, house):
     await house.setup(enabled=False)
     result = await _battery_form(hass, house.entry)
-    assert result["step_id"] == "user"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"action": "finish"}
-    )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert house.entry.options[CONF_HOME_BATTERY]["enabled"] is True
@@ -459,18 +455,20 @@ async def test_options_flow_turns_it_on(hass, house):
 
 
 @pytest.mark.parametrize(
-    ("changes", "errors"),
+    ("changes", "error"),
     [
-        ({"start_date": "2026-12-31"}, {"start_date": "start_too_early"}),
-        ({"charge_sensors": []}, {"charge_sensors": "battery_sensor_missing"}),
+        ({"start_date": "2026-12-31"}, "start_too_early"),
+        ({"efficiency": 150}, "efficiency_out_of_range"),
+        ({"capacity": -1}, "capacity_negative"),
+        ({"charge_sensors": []}, "battery_sensor_missing"),
         (
             {"discharge_sensors": ["sensor.charge"]},
-            {"discharge_sensors": "sensor_used_twice"},
+            "sensor_used_twice",
         ),
-        ({"charge_sensors": ["sensor.used"]}, {"charge_sensors": "sensor_used_twice"}),
+        ({"charge_sensors": ["sensor.used"]}, "sensor_used_twice"),
     ],
 )
-async def test_options_flow_errors(hass, house, changes, errors):
+async def test_options_flow_errors(hass, house, changes, error):
     # A configured sensor stays selectable; the others must be energy sensors
     await house.setup(charge_sensors=["sensor.charge", "sensor.used"])
     for entity_id in METERS:
@@ -484,4 +482,14 @@ async def test_options_flow_errors(hass, house, changes, errors):
             },
         )
     result = await _battery_form(hass, house.entry, **changes)
-    assert result["errors"] == errors
+    assert result["errors"] == {"base": error}
+
+
+async def test_saved_battery_does_not_block_another_change(hass, house):
+    """A source added later may use a battery sensor; tariffs must stay editable."""
+    await house.setup(charge_sensors=["sensor.import"])
+    result = await hass.config_entries.options.async_init(house.entry.entry_id)
+    form = {name: {} for name in [*PRICE_SECTIONS, "home_battery"]}
+    form["gas"] = {"per_unit_supplier_gas_markup": 0.12}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], form)
+    assert result["type"] == FlowResultType.CREATE_ENTRY
