@@ -105,7 +105,7 @@ jobs:
         run: pytest --cov=custom_components --cov-report=xml -q
 
       - name: Upload coverage
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: ./coverage.xml
           fail_ci_if_error: false
@@ -126,4 +126,4 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master
+      - uses: home-assistant/actions/hassfest@b379f2a9b424a9f96f6a40905d6c60cf5dae277b # master
